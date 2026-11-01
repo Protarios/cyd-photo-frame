@@ -91,3 +91,15 @@ lcov_raw.info
 screenshots/*.bmp
 include/secrets.h
 include/version.h
+
+# Antigravity Agent & Tooling Artifacts
+.serena/
+.codegraph/
+.agents/*
+!.agents/skills/
+!.agents/rules/
+!.agents/skills_catalog.md
+!.agents/conductor/
+.rtk/*
+!.rtk/filters.toml
+
