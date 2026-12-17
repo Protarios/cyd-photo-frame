@@ -15,6 +15,7 @@ extern WifiManager* wifiManager;
 #include <Arduino.h>
 #include <lvgl.h>
 #include "sd_setup.h"
+#include "settings_pin.h"
 #include <TFT_eSPI.h>
 #include <WiFi.h>
 #include "touch_manager.h"
@@ -113,6 +114,7 @@ extern bool bootFromCache;
 extern int currentBrightness;
 extern bool showFilename;
 extern bool pendingExitSettings;
+extern bool cancelledPin;
 extern bool isRandomMode;
 extern bool isAutoBrightness;
 extern bool isInactivitySleep;
@@ -599,6 +601,16 @@ static void wifi_icon_click_cb(lv_event_t * e) {
 
 void LVGLManager::showSettings() {
 #if !defined(NATIVE_TEST)
+    if (settings_screen) return;
+    SettingsPin::request(buildSettings, []() {
+        if (LVGLManager::isOnNoPhotosScreen()) currentState = STATE_SLIDESHOW;
+        else { cancelledPin = true; pendingExitSettings = true; }
+    });
+#endif
+}
+
+void LVGLManager::buildSettings() {
+#if !defined(NATIVE_TEST)
     if (settings_screen != nullptr) {
         return; // Already showing
     }
@@ -1003,6 +1015,7 @@ void LVGLManager::showSettings() {
 
     lv_obj_add_event_cb(btn_cache, clear_cache_click_event_cb, LV_EVENT_CLICKED, NULL);
 
+    SettingsPin::addControls(list);
     addSdSetupButton(list);
 
     // 9. Save & Exit Button

@@ -1,5 +1,6 @@
 #ifndef NATIVE_TEST
 #include "sd_setup.h"
+#include "settings_pin.h"
 #include <Arduino.h>
 #include <SD.h>
 #include <sd_diskio.h>
@@ -23,8 +24,10 @@ void addSdSetupButton(lv_obj_t *parent) {
     lv_label_set_text(lv_label_create(button), "SD setup (restart)");
     lv_obj_center(lv_obj_get_child(button, 0));
     lv_obj_add_event_cb(button, [](lv_event_t *) {
-        menuRequest = menuKey;
-        ESP.restart();
+        SettingsPin::request([]() {
+            menuRequest = menuKey;
+            ESP.restart();
+        }, nullptr);
     }, LV_EVENT_CLICKED, nullptr);
 }
 

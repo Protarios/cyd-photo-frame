@@ -1002,6 +1002,7 @@ void saveConfig() {
 }
 
 bool pendingExitSettings = false;
+bool cancelledPin = false;
 
 void handleRebootConfirm() {
   pendingExitSettings = true;
@@ -1025,7 +1026,7 @@ void triggerExitSettings() {
   }
 }
 
-void exitSettings(bool noPhotos = false) {
+static void applySettings() {
   int cachedTheme = 0;
   int cachedOrientation = 1;
   bool cachedBootFromCache = DEFAULT_BOOT_FROM_CACHE;
@@ -1053,6 +1054,11 @@ void exitSettings(bool noPhotos = false) {
   }
 #endif
 
+}
+
+void exitSettings(bool noPhotos = false) {
+  if (!cancelledPin) applySettings();
+  cancelledPin = false;
   // Clear settings screen in LVGL and delete the objects while still in STATE_SETTINGS
   LVGLManager::hideSettings();
   
@@ -1976,11 +1982,6 @@ void loop() {
     TouchManager::getTouchPoint(rawX, rawY);
     lastTouchTimeMs = now; // Reset inactivity timer on physical touch
     
-    static unsigned long lastTouchPrintTime = 0;
-    if (now - lastTouchPrintTime > 250) { // Limit print frequency to 250ms
-      Serial.printf("[Touch] Raw Touch: X=%d, Y=%d\n", rawX, rawY);
-      lastTouchPrintTime = now;
-    }
 
     // Wake screen if it was sleeping
     if (isSleeping) {

@@ -13,6 +13,7 @@
 #include "version.h"
 #include "screenshot_manager.h"
 #include "lvgl_manager.h"
+#include "settings_pin.h"
 #include "dashboard_html.h"
 #include "settings_html.h"
 #include "hardware_logic.h"
@@ -793,6 +794,10 @@ void WifiManager::handleScreen() {
     
     if (server->hasArg("index")) {
         String tab = server->arg("index");
+        if (tab == "settings" && SettingsPin::enabled()) {
+            server->send(403, "text/plain", "Unlock settings on the device");
+            return;
+        }
         if (tab == "settings") LVGLManager::showSettings();
         else if (tab == "sd_error") LVGLManager::showSDError();
         else if (tab == "warn") LVGLManager::showNoPhotosWarning();

@@ -108,10 +108,6 @@ static void updateTouchSample() {
             s_lastTouched = true;
             s_lastTouchTimeMs = now;
 
-            Serial.printf(
-                "[Touch] X=%d Y=%d Z=%d\n",
-                rawX, rawY, pressure
-            );
         }
     }
 

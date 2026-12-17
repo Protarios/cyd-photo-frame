@@ -58,6 +58,8 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 ## :floppy_disk: SD Card Configuration
 
 > [!WARNING]
+**Settings → Set PIN** protects the on-device settings menu. Enter 4–6 digits twice, pressing OK after each entry. Leading zeros count. X cancels and Del removes a digit. Changes take effect immediately. Open Settings again to use Change PIN or Remove PIN. Removal requires the current PIN. Five incorrect attempts trigger a 30-second delay. The SD setup shortcut also requests the PIN. This lock does not secure Wi-Fi, web configuration, MQTT, serial access or the removable card. There is no master PIN. Erasing ESP32 flash also clears saved settings and requires reflashing.
+
 **Settings → SD setup (restart)** opens an offline maintenance menu. Save settings first and finish any uploads. The same button is available if mounting fails. Boot never formats automatically.
 
 - **Initialize /cache** mounts the existing filesystem and creates the cache directory if missing. It preserves files.

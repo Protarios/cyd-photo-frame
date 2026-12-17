@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 class LVGLManager {
+    static void buildSettings();
 public:
     static void init(int width, int height);
     static void handle();
