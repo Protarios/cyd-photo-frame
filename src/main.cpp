@@ -1010,34 +1010,30 @@ void handleRebootConfirm() {
 void triggerExitSettings() {
   int cachedTheme = 0;
   int cachedOrientation = 1;
-  bool cachedWifiEnabled = false;
   {
     Preferences prefs;
     prefs.begin("settings", false);
     cachedTheme = (int)prefs.getUInt("cached_theme", 0);
     cachedOrientation = (int)prefs.getInt("cached_rot", 1);
-    cachedWifiEnabled = prefs.getBool("cached_wifi", false);
     prefs.end();
   }
 
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != cachedWifiEnabled) {
+  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
       LVGLManager::showRebootConfirmDialog();
   } else {
       pendingExitSettings = true;
   }
 }
 
-void exitSettings() {
+void exitSettings(bool noPhotos = false) {
   int cachedTheme = 0;
   int cachedOrientation = 1;
-  bool cachedWifiEnabled = false;
   bool cachedBootFromCache = DEFAULT_BOOT_FROM_CACHE;
   {
     Preferences prefs;
     prefs.begin("settings", false);
     cachedTheme = (int)prefs.getUInt("cached_theme", 0);
     cachedOrientation = (int)prefs.getInt("cached_rot", 1);
-    cachedWifiEnabled = prefs.getBool("cached_wifi", false);
     cachedBootFromCache = prefs.getBool("boot_cache", DEFAULT_BOOT_FROM_CACHE);
     prefs.end();
   }
@@ -1045,7 +1041,7 @@ void exitSettings() {
   saveConfig();
 
 #if !defined(NATIVE_TEST)
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != cachedWifiEnabled) {
+  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
     Serial.println("[System] Theme flavor, orientation, or WiFi setting changed. Rebooting...");
     delay(500);
     ESP.restart();
@@ -1066,6 +1062,12 @@ void exitSettings() {
   delay(10);
   LVGLManager::handle();
 #endif
+
+  if (noPhotos) {
+    currentState = STATE_SLIDESHOW;
+    LVGLManager::showNoPhotosWarning();
+    return;
+  }
 
   // Transition to slideshow state
   currentState = STATE_SLIDESHOW;
@@ -1424,22 +1426,13 @@ void setup() {
     Serial.println("Error: No images found on SD card.");
     led.setState(LedManager::STATE_ERROR);
     LVGLManager::showNoPhotosWarning();
-    while(true) {
-        static unsigned long lastDebug = 0;
-
-        if (millis() - lastDebug >= 2000) {
-            lastDebug = millis();
-            Serial.println("[DEBUG] ESP32 alive - No Photos");
-        }
-
-        LVGLManager::handle();
-      if (isWifiEnabled) wifiManager->update();
+    while (true) {
+      LVGLManager::handle();
+      // The switch edits a pending preference. Only a running manager can be polled.
+      if (wifiManager) wifiManager->update();
       if (pendingExitSettings) {
         pendingExitSettings = false;
-        LVGLManager::hideSettings();
-        currentState = STATE_SLIDESHOW;
-        // Redraw the warning screen since hideSettings replaces the screen with a blank one
-        LVGLManager::showNoPhotosWarning();
+        exitSettings(true);
       }
       delay(10);
     }
