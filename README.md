@@ -58,9 +58,11 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 ## :floppy_disk: SD Card Configuration
 
 > [!WARNING]
-> **Auto-Formatting Warning:**
-> On boot, if the SD card fails to mount (e.g., due to partition corruption or being raw/unformatted), the firmware is configured to automatically format the card to **FAT32**. 
-> If you insert a corrupted card or experience connection issues, the card's contents **will be wiped**. Always keep backup copies of your images elsewhere.
+**Settings → SD setup (restart)** opens an offline maintenance menu. Save settings first and finish any uploads. The same button is available if mounting fails. Boot never formats automatically.
+
+- **Initialize /cache** mounts the existing filesystem and creates the cache directory if missing. It preserves files.
+- **Format FAT32...** shows a warning. **Cancel** returns without writing. **Erase entire SD** destroys all files and replaces the partition layout. Back up the card first and keep power connected until the result appears.
+- **Restart** returns to the frame. An empty card still allows access to Settings.
 
 1. Format your MicroSD card to **FAT32**.
    - **SDHC Cards (up to 32 GB):** Supported out-of-the-box when formatted as FAT32.

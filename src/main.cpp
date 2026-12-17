@@ -12,6 +12,7 @@
 #include "touch_manager.h"
 #include "touch_handler.h"
 #include "lvgl_manager.h"
+#include "sd_setup.h"
 #include "hardware_logic.h"
 #include "backlight_fader.h"
 #include "screenshot_manager.h"
@@ -1206,8 +1207,12 @@ void setup() {
                   currentBrightness, isAutoBrightness, loadedDelay, isRandomMode, showFilename, isInactivitySleep, currentThemeFlavor, cachedTheme, currentOrientation, cachedOrientation, currentLedBrightness, isLedEnabled, isWifiEnabled, cachedWifiEnabled, bypassOptimization, bootFromCache);
   }
 
+  bool sdSetup = false;
+#ifndef NATIVE_TEST
+  sdSetup = takeSdSetupRequest();
+#endif
   // Initialize and begin WiFi Manager if enabled (so Improv starts immediately)
-  if (isWifiEnabled) {
+  if (!sdSetup && isWifiEnabled) {
     wifiManager = new WifiManager(wifiSSID, wifiPassword);
     WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -1263,8 +1268,9 @@ void setup() {
   waitWithWifi(50);
 
   for (uint32_t freq : frequencies) {
+    if (sdSetup) break;
     for (int retry = 1; retry <= 2; retry++) {
-      if (SD.begin(SD_CS_PIN, SPI, freq, "/sd", 10, true)) {
+      if (SD.begin(SD_CS_PIN, SPI, freq, "/sd", 10, false)) {
         sdSuccess = true;
         Serial.printf("[SD] Mounted successfully at %lu MHz.\n", freq / 1000000UL);
         break;
@@ -1304,6 +1310,15 @@ void setup() {
   LVGLManager::setRebootConfirmCallback(handleRebootConfirm);
   LVGLManager::setClearCacheCallback(handleClearCache);
 
+#ifndef NATIVE_TEST
+  if (sdSetup || !sdSuccess) {
+    currentState = STATE_SETTINGS;
+#if defined(TFT_BL) && (TFT_BL >= 0)
+    analogWrite(TFT_BL, 200);
+#endif
+    if (sdSetup) runSdSetup();
+  }
+#endif
   if (!sdSuccess) {
     led.setState(LedManager::STATE_ERROR);
     showSDError(); // Blocks execution here if failed
@@ -1422,6 +1437,7 @@ void setup() {
       if (pendingExitSettings) {
         pendingExitSettings = false;
         LVGLManager::hideSettings();
+        currentState = STATE_SLIDESHOW;
         // Redraw the warning screen since hideSettings replaces the screen with a blank one
         LVGLManager::showNoPhotosWarning();
       }

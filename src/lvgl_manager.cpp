@@ -14,6 +14,7 @@ extern WifiManager* wifiManager;
 #if !defined(NATIVE_TEST)
 #include <Arduino.h>
 #include <lvgl.h>
+#include "sd_setup.h"
 #include <TFT_eSPI.h>
 #include <WiFi.h>
 #include "touch_manager.h"
@@ -1002,6 +1003,8 @@ void LVGLManager::showSettings() {
 
     lv_obj_add_event_cb(btn_cache, clear_cache_click_event_cb, LV_EVENT_CLICKED, NULL);
 
+    addSdSetupButton(list);
+
     // 9. Save & Exit Button
     lv_obj_t * btn_exit = lv_btn_create(settings_screen);
     lv_obj_set_size(btn_exit, 100, 30);
@@ -1079,7 +1082,7 @@ void LVGLManager::showSDError() {
     lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 15);
 
     lv_obj_t * lbl_err = lv_label_create(sd_screen);
-    lv_label_set_text(lbl_err, "NO SD CARD");
+    lv_label_set_text(lbl_err, "SD UNAVAILABLE");
     lv_obj_set_style_text_color(lbl_err, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).red), 0);
     lv_obj_align(lbl_err, LV_ALIGN_TOP_MID, 0, 50);
 
@@ -1088,6 +1091,8 @@ void LVGLManager::showSDError() {
     lv_obj_set_style_text_color(lbl_inst, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
     lv_obj_align(lbl_inst, LV_ALIGN_TOP_MID, 0, 80);
 
+    addSdSetupButton(sd_screen);
+    lv_obj_align(lv_obj_get_child(sd_screen, -1), LV_ALIGN_BOTTOM_MID, 0, -22);
     lv_scr_load(sd_screen);
     lv_task_handler();
 #endif
@@ -1141,6 +1146,7 @@ void LVGLManager::showNoPhotosWarning() {
         lv_label_set_text(lbl_btn, "⚙️ Settings");
         lv_obj_set_style_text_color(lbl_btn, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
         lv_obj_add_event_cb(btn_settings, [](lv_event_t * e) {
+            currentState = STATE_SETTINGS;
             showSettings();
         }, LV_EVENT_CLICKED, NULL);
     }
