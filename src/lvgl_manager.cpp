@@ -15,6 +15,7 @@ extern WifiManager* wifiManager;
 #include <Arduino.h>
 #include <lvgl.h>
 #include "sd_setup.h"
+#include "wifi_picker.h"
 #include "settings_pin.h"
 #include <TFT_eSPI.h>
 #include <WiFi.h>
@@ -853,6 +854,8 @@ void LVGLManager::buildSettings() {
         lv_obj_add_state(sw_wifi, LV_STATE_CHECKED);
     }
 
+    WifiPicker::button(list, false);
+
     // 6c. Enable MQTT Switch
     lv_obj_t * row_mqtt = lv_obj_create(list);
     lv_obj_clear_flag(row_mqtt, LV_OBJ_FLAG_SCROLLABLE);
@@ -1566,15 +1569,17 @@ void LVGLManager::showAPModeScreen(const char* apSSID, const char* ipAddress) {
 
 
     // Disable WiFi Button
+    auto join = WifiPicker::button(ap_screen, true);
+    lv_obj_align(join, LV_ALIGN_BOTTOM_MID, -59, -7);
     lv_obj_t * btn_disable = lv_btn_create(ap_screen);
-    lv_obj_set_size(btn_disable, 200, 40);
-    lv_obj_align(btn_disable, LV_ALIGN_BOTTOM_MID, 0, -7);
+    lv_obj_set_size(btn_disable, 112, 40);
+    lv_obj_align(btn_disable, LV_ALIGN_BOTTOM_MID, 59, -7);
     lv_obj_set_style_bg_color(btn_disable, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).red), 0);
     lv_obj_add_event_cb(btn_disable, ap_disable_btn_event_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t * lbl_btn = lv_label_create(btn_disable);
     lv_label_set_text(lbl_btn, "Disable WiFi");
-    lv_obj_set_style_text_font(lbl_btn, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lbl_btn, &lv_font_montserrat_14, 0);
     lv_obj_center(lbl_btn);
 
     lv_scr_load(ap_screen);

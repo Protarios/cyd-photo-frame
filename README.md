@@ -87,6 +87,10 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 
 ## :signal_strength: Wi-Fi Setup & Captive Portal
 
+**On the display:** Tap **Join WiFi** on the portal screen or **Join WiFi (restart)** in Settings, even with WiFi off. Save other edits first. The frame restarts into a dedicated picker. Enter the settings PIN if prompted before restart. Choose a visible 2.4 GHz network, type its password (use **1#** for digits and symbols) and tap **Connect**. Open networks skip password entry. After a successful connection the frame saves the credentials and enables WiFi. Tap **Restart** to resume. **Back** returns to the list and **Cancel** restarts with existing settings.
+
+**Using a phone:**
+
 1. Open the **Settings** menu by long-pressing the center of the screen for 1.5 seconds.
 2. Toggle the **WiFi** switch to **ON**, then tap **Save & Exit**. The device will save your preference and reboot into Wi-Fi mode.
 3. If no network credentials are configured yet (or if the saved network is out of range), the frame enters **Access Point (AP) Mode** and displays the setup screen on the TFT display prior to running photo calculation and optimization:
