@@ -414,6 +414,8 @@ void WifiManager::handleNotFound() {
     server->send(302, "text/plain", "");
 }
 
+extern void photoUploaded(size_t bytes);
+static bool _uploadOk = false;
 static File _uploadFile;
 static size_t _uploadExpectedSize = 0;
 
@@ -664,11 +666,13 @@ void WifiManager::startScreenshotServer() {
 
     server->on("/upload", HTTP_POST, [this]() {
         WebServer* s = (WebServer*)_webServer;
-        s->send(200, "text/plain", "OK");
+        s->send(_uploadOk ? 200 : 400, "text/plain", _uploadOk ? "OK" : "Upload failed");
+        _uploadOk = false;
     }, [this]() {
         WebServer* s = (WebServer*)_webServer;
         HTTPUpload& upload = s->upload();
         if (upload.status == UPLOAD_FILE_START) {
+            _uploadOk = false;
             _uploadExpectedSize = s->hasArg("size") ? s->arg("size").toInt() : 0;
             String filename = upload.filename;
             if (!filename.startsWith("/")) filename = "/" + filename;
@@ -681,6 +685,7 @@ void WifiManager::startScreenshotServer() {
             if (_uploadFile) {
                 size_t written = _uploadFile.write(upload.buf, upload.currentSize);
                 if (written != upload.currentSize) {
+                    _uploadFile.close();
                     Serial.printf("[Upload] ERROR: Wrote %u bytes, but expected %u\n", written, upload.currentSize);
                 } else {
                     Serial.printf("[Upload] Wrote chunk of %u bytes\n", upload.currentSize);
@@ -694,6 +699,8 @@ void WifiManager::startScreenshotServer() {
         } else if (upload.status == UPLOAD_FILE_END) {
             if (_uploadFile) {
                 _uploadFile.close();
+                _uploadOk = upload.totalSize && (!_uploadExpectedSize || upload.totalSize == _uploadExpectedSize);
+                if (_uploadOk) photoUploaded(upload.totalSize);
                 Serial.printf("[Upload] End: %s, Total Size: %u\n", upload.filename.c_str(), upload.totalSize);
             } else {
                 Serial.println("[Upload] End: ERROR (File was never opened)");

@@ -20,13 +20,14 @@ public:
     static void showRebootConfirmDialog();
 
     static void showSDError();
-    static void showNoPhotosWarning();
+    static void showNoPhotosWarning(bool failed = false);
     static bool isOnNoPhotosScreen();
     static void updateUploadProgress(size_t current, size_t total);
     static void showLoadingSlideshowScreen(const char* message, bool isError = false);
     static void hideLoadingSlideshowScreen();
     static void showOptimizationScreen();
     static void updateCalculationProgress(size_t current, size_t total, const char* filename, size_t needsOptCount);
+    static void updateDecodeProgress(unsigned percent);
     static void updateOptimizationProgress(size_t current, size_t total, const char* filename);
     static void setOptimizationCancelling();
     static void hideOptimizationScreen();
