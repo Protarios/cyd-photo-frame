@@ -1,4 +1,5 @@
 #include "albums.h"
+#include "optimization_progress.h"
 #include "settings_pin.h"
 #include <Arduino.h>
 #include <SPI.h>
@@ -320,22 +321,29 @@ bool renderRawImage(const char* filename) {
     return false;
   }
   
-  tft.startWrite();
-  tft.setAddrWindow(0, 0, tft.width(), tft.height());
-  
-  while (rawFile.available()) {
-    int readCount = rawFile.read((uint8_t*)buffer, bufferSize * sizeof(uint16_t));
-    if (readCount <= 0) break;
-    tft.pushPixels(buffer, readCount / sizeof(uint16_t));
+  // Finish each SD read before opening a TFT transaction.
+  size_t rowBytes = tft.width() * sizeof(uint16_t);
+  int y = 0;
+  while (y < tft.height()) {
+    int rows = min(16, tft.height() - y);
+    size_t bytes = rows * rowBytes;
+    if (rawFile.read((uint8_t*)buffer, bytes) != bytes) break;
+    tft.startWrite();
+    tft.setAddrWindow(0, y, tft.width(), rows);
+    tft.pushPixels(buffer, bytes / sizeof(uint16_t));
+    tft.endWrite();
+    y += rows;
   }
-  tft.endWrite();
   free(buffer);
   rawFile.close();
-  return true;
+  return y == tft.height();
 }
 
 File cacheFile;
 bool cacheFileActive = false;
+static size_t completedPhotos, batchSize;
+static unsigned decodeHeight;
+static unsigned long lastProgressMs;
 // PSRAM-backed frame buffer used during cache generation.
 // Decoded into RAM, then flushed in one sequential write — avoids per-row SD seeks.
 uint16_t* g_frameBuffer = nullptr;
@@ -346,40 +354,39 @@ size_t    g_frameBufferSize = 0;
  * Pushes decompressed MCU blocks (usually 16x16 pixels) to the screen.
  */
 bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) {
-  if (optimizationCancelled) {
-    return 0;
-  }
-
-  // Poll touch screen frequently during decoding (every 5 MCU blocks) to check for Cancel
-  static int blockCounter = 0;
-  blockCounter++;
-  if (blockCounter >= 5) {
-    blockCounter = 0;
-    LVGLManager::handle();
-    if (optimizationCancelled) {
-      Serial.println("[System] Optimization cancelled during decode (via LVGL callback).");
-      drawCancellingFeedback();
-      return 0;
+  // LVGL owns the TFT only during caching. A delayed LVGL flush during
+  // direct JPEG playback would overwrite the photo with the blank screen.
+  if (cacheFileActive) {
+    if (optimizationCancelled) return false;
+    unsigned long now = millis();
+    if (now - lastProgressMs >= 120 && batchSize && decodeHeight) {
+      lastProgressMs = now;
+      LVGLManager::updateDecodeProgress(Optimization::progress(completedPhotos, batchSize, y, decodeHeight));
     }
-    if (TouchManager::isTouched()) {
-      int tx = 0, ty = 0;
-      if (TouchManager::getTouchPoint(tx, ty)) {
-        Serial.printf("[Touch Debug] Touch detected during decode: Raw X=%d, Y=%d\n", tx, ty);
-        if (isCancelButtonTouched(tx, ty)) {
-          Serial.println("[System] Optimization CANCELLED by user touch during file decode!");
-          optimizationCancelled = true;
-          drawCancellingFeedback();
-          return 0; // Abort TJpgDec decoding
+    static unsigned long lastPollMs;
+    if (now - lastPollMs >= 50) {
+      lastPollMs = now;
+      LVGLManager::handle();
+      if (optimizationCancelled) {
+        Serial.println("[System] Optimization cancelled during decode (via LVGL callback).");
+        drawCancellingFeedback();
+        return 0;
+      }
+      if (TouchManager::isTouched()) {
+        int tx = 0, ty = 0;
+        if (TouchManager::getTouchPoint(tx, ty)) {
+          Serial.printf("[Touch Debug] Touch detected during decode: Raw X=%d, Y=%d\n", tx, ty);
+          if (isCancelButtonTouched(tx, ty)) {
+            Serial.println("[System] Optimization CANCELLED by user touch during file decode!");
+            optimizationCancelled = true;
+            drawCancellingFeedback();
+            return 0; // Abort TJpgDec decoding
+          }
         }
       }
     }
   }
 
-  if (optimizationCancelled) {
-    return 0;
-  }
-
-  // Calculate block bounds in scaled coordinate system (using rounding to prevent gaps)
   uint16_t x_start_scaled = (uint16_t)round((float)x / current_scale_sw);
   uint16_t x_end_scaled = (uint16_t)round((float)(x + w) / current_scale_sw);
   uint16_t w_scaled = x_end_scaled - x_start_scaled;
@@ -420,8 +427,8 @@ bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) 
       } else if (cacheFile) {
         for (int row = 0; row < h_visible; row++) {
           unsigned long fileOffset = ((dest_y + row) * tft.width() + dest_x) * 2;
-          cacheFile.seek(fileOffset);
-          cacheFile.write((uint8_t*)(bitmap + row * w), w_visible * 2);
+          if (!cacheFile.seek(fileOffset)) return false;
+          if (cacheFile.write((uint8_t*)(bitmap + row * w), w_visible * 2) != w_visible * 2) return false;
         }
       }
     }
@@ -455,8 +462,8 @@ bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) 
         memcpy(g_frameBuffer + fbOffset, line_buffer, safe_w_visible * 2);
       } else if (cacheFile) {
         unsigned long fileOffset = ((dest_y + row) * tft.width() + dest_x) * 2;
-        cacheFile.seek(fileOffset);
-        cacheFile.write((uint8_t*)line_buffer, safe_w_visible * 2);
+        if (!cacheFile.seek(fileOffset)) return false;
+        if (cacheFile.write((uint8_t*)line_buffer, safe_w_visible * 2) != safe_w_visible * 2) return false;
       }
     }
   }
@@ -512,7 +519,12 @@ bool generateCache(const char* jpgFilename, const char* rawFilename) {
     uint16_t swapped_base = (CTP_BASE >> 8) | (CTP_BASE << 8);
     for (size_t i = 0; i < rowSize; i++) { rowBuffer[i] = swapped_base; }
     for (int i = 0; i < tft.height(); i++) {
-      cacheFile.write((uint8_t*)rowBuffer, rowSize * sizeof(uint16_t));
+      if (cacheFile.write((uint8_t*)rowBuffer, rowSize * 2) != rowSize * 2) {
+        free(rowBuffer);
+        cacheFile.close();
+        SD.remove(tempFilename.c_str());
+        return false;
+      }
     }
     free(rowBuffer);
   }
@@ -558,6 +570,8 @@ bool generateCache(const char* jpgFilename, const char* rawFilename) {
   current_x_offset = x_offset;
   current_y_offset = y_offset;
 
+  decodeHeight = (img_h + scale_hw - 1) / scale_hw;
+  lastProgressMs = millis();
   cacheFileActive = true;
   uint16_t drawResult = TJpgDec.drawSdJpg(0, 0, jpgFilename);
   cacheFileActive = false;
@@ -566,7 +580,7 @@ bool generateCache(const char* jpgFilename, const char* rawFilename) {
     cacheFile.close();
   }
 
-  if (drawResult != 0 && drawResult != 1) {
+  if (optimizationCancelled || drawResult != 0) {
     Serial.printf("Error during caching decode: %d\n", drawResult);
     if (!useFrameBuf && SD.exists(tempFilename.c_str())) {
       SD.remove(tempFilename.c_str());
@@ -589,7 +603,11 @@ bool generateCache(const char* jpgFilename, const char* rawFilename) {
     size_t remaining = frameBytes;
     while (remaining > 0) {
       size_t toWrite = remaining < chunkBytes ? remaining : chunkBytes;
-      outFile.write(src, toWrite);
+      if (outFile.write(src, toWrite) != toWrite) {
+        outFile.close();
+        SD.remove(tempFilename.c_str());
+        return false;
+      }
       src += toWrite;
       remaining -= toWrite;
     }
@@ -813,6 +831,20 @@ void showToastBanner(const char* message, unsigned long durationMs = 2000) {
   toastEndTimeMs = millis() + durationMs;
 }
 
+void photoUploaded(size_t bytes) {
+  if (currentState == STATE_SETTINGS) return;
+  lastTouchTimeMs = millis();
+  isSleeping = false;
+#if defined(TFT_BL) && (TFT_BL >= 0)
+  analogWrite(TFT_BL, max(64, currentBrightness));
+#endif
+  if (LVGLManager::isOnNoPhotosScreen()) {
+    LVGLManager::updateUploadProgress(bytes, bytes);
+  } else if (!fileCache.isEmpty() && wifiManager && wifiManager->getState() != WIFI_STATE_AP_MODE) {
+    showToastBanner("Uploaded - restart frame", 4000);
+  }
+}
+
 void drawToastBannerIfNeeded() {
   if (toastActive && millis() < toastEndTimeMs) {
     drawToastBanner(toastMessage);
@@ -935,7 +967,15 @@ bool renderScaledJpg(const char* filename) {
     current_x_offset = x_offset;
     current_y_offset = y_offset;
 
-    tft.fillScreen(CTP_BASE);
+    // Clear only the margins so the loading status stays until pixels arrive.
+    if (y_offset > 0) {
+      tft.fillRect(0, 0, tft.width(), y_offset, CTP_BASE);
+      tft.fillRect(0, y_offset + scaled_h, tft.width(), tft.height() - y_offset - scaled_h, CTP_BASE);
+    }
+    if (x_offset > 0) {
+      tft.fillRect(0, 0, x_offset, tft.height(), CTP_BASE);
+      tft.fillRect(x_offset + scaled_w, 0, tft.width() - x_offset - scaled_w, tft.height(), CTP_BASE);
+    }
 
     uint16_t drawResult = TJpgDec.drawSdJpg(0, 0, filename);
     if (drawResult != 0 && drawResult != 1) {
@@ -1183,6 +1223,24 @@ static bool handlePortalTouch() {
   return true;
 }
 
+static void waitForPhotos(bool failed) {
+#if defined(TFT_BL) && (TFT_BL >= 0)
+    analogWrite(TFT_BL, max(64, currentBrightness));
+#endif
+    led.setState(LedManager::STATE_ERROR);
+    LVGLManager::showNoPhotosWarning(failed);
+    while (true) {
+      LVGLManager::handle();
+      // The switch edits a pending preference. Only a running manager can be polled.
+      if (wifiManager) wifiManager->update();
+      if (pendingExitSettings) {
+        pendingExitSettings = false;
+        exitSettings(true);
+      }
+      delay(10);
+    }
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.println("[System] Booting ESP32 CYD Photo Frame...");
@@ -1399,13 +1457,13 @@ void setup() {
 
     // Now turn on backlight to reveal the optimization screen cleanly
 #if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, currentBrightness);
+    analogWrite(TFT_BL, max(64, currentBrightness));
 #endif
   } else {
     // Bypass: show a brief loading splash so the user knows the device is booting
     LVGLManager::showLoadingSlideshowScreen("Loading slideshow...", false);
 #if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, currentBrightness);
+    analogWrite(TFT_BL, max(64, currentBrightness));
 #endif
   }
 
@@ -1419,18 +1477,7 @@ void setup() {
   Serial.printf("[System] File cache populated: %zu image(s) found.\n", fileCache.size());
   if (fileCache.isEmpty()) {
     Serial.println("Error: No images found on SD card.");
-    led.setState(LedManager::STATE_ERROR);
-    LVGLManager::showNoPhotosWarning();
-    while (true) {
-      LVGLManager::handle();
-      // The switch edits a pending preference. Only a running manager can be polled.
-      if (wifiManager) wifiManager->update();
-      if (pendingExitSettings) {
-        pendingExitSettings = false;
-        exitSettings(true);
-      }
-      delay(10);
-    }
+    waitForPhotos(false);
   }
 
   // Ensure cache directory exists
@@ -1577,11 +1624,13 @@ void setup() {
       Serial.printf("[System] Starting batch optimization phase for %zu photo(s)...\n", filesToCache.size());
 #if defined(TFT_BL) && (TFT_BL >= 0)
       // Make sure backlight is on during progress bar display
-      analogWrite(TFT_BL, currentBrightness);
+      analogWrite(TFT_BL, max(64, currentBrightness));
 #endif
       
       optimizationCancelled = false; // Reset before starting optimization loop
       led.setState(LedManager::STATE_OPTIMIZING);
+      size_t failures = 0;
+      batchSize = filesToCache.size();
       bool cancelled = false;
       unsigned long lastOptTouchCheckMs = 0;
       for (size_t i = 0; i < filesToCache.size(); i++) {
@@ -1593,7 +1642,8 @@ void setup() {
         displayName = displayName ? displayName + 1 : originalPath.c_str();
 
         // Update progress bar & labels
-        drawProgress(i, filesToCache.size(), displayName);
+        completedPhotos = i;
+        drawProgress(i, batchSize, displayName);
         
         // Poll touch screen between files (rate-limited to 50ms)
         unsigned long optNow = millis();
@@ -1629,11 +1679,12 @@ void setup() {
                       i + 1, filesToCache.size(), displayName, cachePath.c_str());
 
         unsigned long optStart = millis();
-        generateCache(originalPath.c_str(), cachePath.c_str());
+        bool cached = generateCache(originalPath.c_str(), cachePath.c_str());
+        if (!cached && !optimizationCancelled) ++failures;
         unsigned long optElapsed = millis() - optStart;
 
-        Serial.printf("[System] [Optimization %zu/%zu] Completed '%s' in %lu ms.\n",
-                      i + 1, filesToCache.size(), displayName, optElapsed);
+        Serial.printf("[System] [Optimization %zu/%zu] %s '%s' in %lu ms.\n",
+                      i + 1, filesToCache.size(), cached ? "Completed" : "Failed", displayName, optElapsed);
 
         if (optimizationCancelled) {
           cancelled = true;
@@ -1647,56 +1698,25 @@ void setup() {
         LVGLManager::showLoadingSlideshowScreen("Optimization cancelled.\nLoading slideshow...", true);
         delay(500);
       } else {
-        drawProgress(filesToCache.size(), filesToCache.size(), "All Photos Optimized!");
-        delay(500);
+        char summary[64];
+        snprintf(summary, sizeof(summary), "%zu optimized, %zu failed", batchSize - failures, failures);
+        drawProgress(batchSize, batchSize, summary);
+        delay(failures ? 1800 : 500);
       }
-    } else {
+    } else if (!optimizationCancelled) {
       // If all photos were already cached, display completion status on screen for 0.5s
       LVGLManager::updateCalculationProgress(totalImages, totalImages, "All Photos Ready!", 0);
       delay(500);
     }
 
-    // Smoothly fade out optimization / progress screen to black before loading first image
-    fader.startFade(currentBrightness, 0, 250);
-    while (fader.getState() != BacklightFader::STATE_IDLE) {
-      int b = 0;
-      fader.update(millis(), b);
-#if defined(TFT_BL) && (TFT_BL >= 0)
-      analogWrite(TFT_BL, b);
-#endif
-      delay(10);
-    }
-    // Ensure backlight is off before rendering first image in darkness
-#if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, 0);
-#endif
   }
 
+  // Keep the display lit even if the first SD read or JPEG decode stalls.
+  optimizationCancelled = false;
   LVGLManager::hideOptimizationScreen();
+  LVGLManager::showLoadingSlideshowScreen("Loading first photo...", false);
   LVGLManager::hideLoadingSlideshowScreen();
-  tft.fillScreen(CTP_BASE);
-
-  // Fade out loading/optimization screen to black before rendering first image
-  if (bypassOptimization) {
-    fader.startFade(currentBrightness, 0, 250);
-    while (fader.getState() != BacklightFader::STATE_IDLE) {
-      int b = 0;
-      fader.update(millis(), b);
-#if defined(TFT_BL) && (TFT_BL >= 0)
-      analogWrite(TFT_BL, b);
-#endif
-      delay(10);
-    }
-#if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, 0);
-#endif
-  }
-
-  // Pause briefly in darkness for a smooth transition before loading the first photo
-  delay(300);
-
   Serial.printf("[System] Rendering first image (bypass=%d, cache=%zu)...\n", bypassOptimization, fileCache.size());
-  // Find and render the first valid image in complete darkness (no line scan or flashing!)
   bool success = false;
   size_t attempts = 0;
   size_t maxAttempts = fileCache.size();
@@ -1711,20 +1731,17 @@ void setup() {
 
   if (!success) {
     Serial.println("Error: All images in cache failed to render on startup.");
-    led.setState(LedManager::STATE_ERROR);
-    tft.fillScreen(CTP_BASE);
-    tft.setTextColor(CTP_RED, CTP_BASE);
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("All Images Failed", tft.width() / 2, tft.height() / 2, 4);
-    while(true) { led.update(millis()); delay(100); } // Halt, keep LED updating
+    waitForPhotos(!fileCache.isEmpty());
   }
 
   led.setState(LedManager::STATE_SLIDESHOW);
   slideshowTimer.start(millis());
 
-  // Smoothly fade in from black to display the first image
-  transitionPending = true;
-  fader.startFade(0, currentBrightness, 300);
+  lastTouchTimeMs = millis();
+  currentBrightness = max(25, currentBrightness);
+  transitionPending = false;
+  fader.startFade(currentBrightness, currentBrightness, 0);
+  Serial.printf("[System] First photo displayed, brightness=%d\n", currentBrightness);
 }
 
 std::string getNextImageFile() {

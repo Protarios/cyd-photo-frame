@@ -1,3 +1,4 @@
+#include "optimization_progress.h"
 #include <unity.h>
 #include "lvgl_manager.h"
 
@@ -38,8 +39,18 @@ void test_lvgl_manager_upload_progress(void) {
     TEST_ASSERT_TRUE(LVGLManager::isInitialized());
 }
 
+void test_optimization_progress() {
+    TEST_ASSERT_EQUAL_UINT(0, Optimization::progress(0, 0, 0, 0));
+    TEST_ASSERT_EQUAL_UINT(0, Optimization::progress(0, 1, 0, 240));
+    TEST_ASSERT_EQUAL_UINT(50, Optimization::progress(0, 1, 120, 240));
+    TEST_ASSERT_EQUAL_UINT(99, Optimization::progress(0, 1, 240, 240));
+    TEST_ASSERT_EQUAL_UINT(75, Optimization::progress(1, 2, 120, 240));
+    TEST_ASSERT_EQUAL_UINT(100, Optimization::progress(2, 2, 0, 240));
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_optimization_progress);
     RUN_TEST(test_lvgl_manager_initial_state);
     RUN_TEST(test_lvgl_manager_init);
     RUN_TEST(test_lvgl_manager_callbacks_and_screens);

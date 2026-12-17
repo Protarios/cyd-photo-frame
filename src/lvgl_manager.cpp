@@ -1166,7 +1166,7 @@ void LVGLManager::showSDError() {
 #endif
 }
 
-void LVGLManager::showNoPhotosWarning() {
+void LVGLManager::showNoPhotosWarning(bool failed) {
 #if !defined(NATIVE_TEST)
     if (no_photos_screen == nullptr) {
         no_photos_screen = lv_obj_create(NULL);
@@ -1180,19 +1180,19 @@ void LVGLManager::showNoPhotosWarning() {
         lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 15);
 
         lv_obj_t * lbl_err = lv_label_create(no_photos_screen);
-        lv_label_set_text(lbl_err, "NO PHOTOS FOUND");
+        lv_label_set_text(lbl_err, failed ? "CANNOT LOAD PHOTOS" : "NO PHOTOS FOUND");
         lv_obj_set_style_text_color(lbl_err, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).yellow), 0);
         lv_obj_align(lbl_err, LV_ALIGN_TOP_MID, 0, 50);
 
         lv_obj_t * lbl_inst = lv_label_create(no_photos_screen);
-        lv_label_set_text(lbl_inst, "Add JPEGs to SD card\nor upload via web.");
+        lv_label_set_text(lbl_inst, failed ? "Check SD card or upload\nbaseline JPEGs and restart." : "Add JPEGs to SD card\nor upload via web.");
         lv_obj_set_style_text_color(lbl_inst, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
         lv_obj_set_style_text_align(lbl_inst, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(lbl_inst, LV_ALIGN_TOP_MID, 0, 80);
 
         no_photos_upload_bar = lv_bar_create(no_photos_screen);
         lv_obj_set_size(no_photos_upload_bar, 200, 20);
-        lv_obj_align(no_photos_upload_bar, LV_ALIGN_CENTER, 0, 30);
+        lv_obj_align(no_photos_upload_bar, LV_ALIGN_CENTER, 0, 13);
         lv_bar_set_range(no_photos_upload_bar, 0, 100);
         lv_bar_set_value(no_photos_upload_bar, 0, LV_ANIM_OFF);
         lv_obj_add_flag(no_photos_upload_bar, LV_OBJ_FLAG_HIDDEN); // Hidden by default
@@ -1207,7 +1207,7 @@ void LVGLManager::showNoPhotosWarning() {
         lv_obj_add_flag(no_photos_upload_lbl, LV_OBJ_FLAG_HIDDEN);
 
         lv_obj_t * btn_settings = lv_btn_create(no_photos_screen);
-        lv_obj_align(btn_settings, LV_ALIGN_BOTTOM_MID, 0, -30);
+        lv_obj_align(btn_settings, LV_ALIGN_BOTTOM_MID, 0, -10);
         lv_obj_set_style_bg_color(btn_settings, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).mantle), 0);
         
         lv_obj_t * lbl_btn = lv_label_create(btn_settings);
@@ -1247,14 +1247,14 @@ void LVGLManager::updateUploadProgress(size_t current, size_t total) {
             if (percent > 100) percent = 100;
         }
         
-        lv_bar_set_value(no_photos_upload_bar, percent, LV_ANIM_ON);
+        lv_bar_set_value(no_photos_upload_bar, percent, LV_ANIM_OFF);
         lv_label_set_text_fmt(no_photos_upload_lbl, "Uploading... %d%%", percent);
         
         if (current >= total && total > 0) {
-            lv_label_set_text(no_photos_upload_lbl, "Upload Complete!");
+            lv_label_set_text(no_photos_upload_lbl, "Uploaded - restart frame");
         }
         
-        lv_task_handler();
+        lv_refr_now(NULL);
     }
 #endif
 }
@@ -1295,7 +1295,7 @@ void LVGLManager::showLoadingSlideshowScreen(const char* message, bool isError) 
     if (old_scr != nullptr) {
         lv_obj_del(old_scr);
     }
-    lv_task_handler();
+    lv_refr_now(NULL);
 #endif
 }
 
@@ -1332,13 +1332,13 @@ void LVGLManager::showOptimizationScreen() {
 
     // Subtitle label
     opt_lbl_status = lv_label_create(opt_screen);
-    lv_label_set_text(opt_lbl_status, "Optimizing Photos...");
+    lv_label_set_text(opt_lbl_status, "Scanning SD Card...");
     lv_obj_set_style_text_color(opt_lbl_status, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
     lv_obj_align(opt_lbl_status, LV_ALIGN_TOP_MID, 0, 50);
 
     // Filename / Status detail label
     opt_lbl_file = lv_label_create(opt_screen);
-    lv_obj_set_width(opt_lbl_file, 280); // Prevent overflow on 320px wide screen
+    lv_obj_set_size(opt_lbl_file, getWidth() - 20, 44);
     lv_label_set_long_mode(opt_lbl_file, LV_LABEL_LONG_DOT);
     lv_label_set_text(opt_lbl_file, "Analyzing SD Card...");
     lv_obj_set_style_text_color(opt_lbl_file, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).blue), 0);
@@ -1379,7 +1379,7 @@ void LVGLManager::showOptimizationScreen() {
     lv_obj_align(version_label, LV_ALIGN_BOTTOM_RIGHT, -5, -5);
 
     lv_scr_load(opt_screen);
-    lv_task_handler();
+    lv_refr_now(NULL);
 #endif
 }
 
@@ -1405,14 +1405,15 @@ void LVGLManager::updateCalculationProgress(size_t current, size_t total, const 
     if (opt_lbl_percent) {
         char percentStr[64];
         if (needsOptCount == 1) {
-            snprintf(percentStr, sizeof(percentStr), "%d%% (%zu/%zu)\n1 needs optimization", percentage, current, total);
+            snprintf(percentStr, sizeof(percentStr), "Checked %zu/%zu\n1 needs optimization", current, total);
         } else {
-            snprintf(percentStr, sizeof(percentStr), "%d%% (%zu/%zu)\n%zu need optimization", percentage, current, total, needsOptCount);
+            snprintf(percentStr, sizeof(percentStr), "Checked %zu/%zu\n%zu need optimization", current, total, needsOptCount);
         }
         lv_label_set_text(opt_lbl_percent, percentStr);
     }
 
-    lv_task_handler();
+    if (current == 1 || current == total) lv_refr_now(NULL);
+    else lv_task_handler();
 #endif
 }
 
@@ -1421,12 +1422,12 @@ void LVGLManager::updateOptimizationProgress(size_t current, size_t total, const
     if (opt_screen == nullptr) showOptimizationScreen();
 
     if (opt_lbl_status) {
-        lv_label_set_text(opt_lbl_status, "Optimizing Photos...");
+        lv_label_set_text_fmt(opt_lbl_status, current == total ? "Finished %u/%u" : "Optimizing %u/%u", (unsigned)(current < total ? current + 1 : total), (unsigned)total);
     }
 
     if (opt_lbl_file && filename) {
         char fileStr[128];
-        snprintf(fileStr, sizeof(fileStr), "Optimizing:\n%s", filename);
+        snprintf(fileStr, sizeof(fileStr), "%s", filename);
         lv_label_set_text(opt_lbl_file, fileStr);
     }
 
@@ -1437,11 +1438,20 @@ void LVGLManager::updateOptimizationProgress(size_t current, size_t total, const
 
     if (opt_lbl_percent) {
         char percentStr[64];
-        snprintf(percentStr, sizeof(percentStr), "Optimizing %zu/%zu (%d%%)", current, total, percentage);
+        snprintf(percentStr, sizeof(percentStr), "Overall %d%%", percentage);
         lv_label_set_text(opt_lbl_percent, percentStr);
     }
 
-    lv_task_handler();
+    lv_refr_now(NULL);
+#endif
+}
+
+void LVGLManager::updateDecodeProgress(unsigned percent) {
+#ifndef NATIVE_TEST
+    if (!opt_bar || !opt_lbl_percent) return;
+    lv_bar_set_value(opt_bar, percent, LV_ANIM_OFF);
+    lv_label_set_text_fmt(opt_lbl_percent, "Overall %u%%", percent);
+    lv_refr_now(NULL);
 #endif
 }
 

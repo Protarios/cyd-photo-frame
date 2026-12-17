@@ -416,6 +416,7 @@ void WifiManager::handleNotFound() {
     server->send(302, "text/plain", "");
 }
 
+extern void photoUploaded(size_t bytes);
 static File _uploadFile;
 static bool _uploadOk = false;
 static std::string _destination, _temporary;
@@ -699,7 +700,10 @@ void WifiManager::startScreenshotServer() {
             _uploadOk = upload.status == UPLOAD_FILE_END && upload.totalSize > 0 &&
                 (!_uploadExpectedSize || upload.totalSize == _uploadExpectedSize) &&
                 !SD.exists(_destination.c_str()) && SD.rename(_temporary.c_str(), _destination.c_str());
-            if (_uploadOk) Albums::invalidate(_destination);
+            if (_uploadOk) {
+                Albums::invalidate(_destination);
+                photoUploaded(upload.totalSize);
+            }
             else SD.remove(_temporary.c_str());
         }
     });
