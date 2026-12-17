@@ -55,6 +55,16 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 | **Top-Right** | Increase slideshow interval (+1s) |
 | **Bottom-Right** | Decrease slideshow interval (-1s) |
 
+## Photo albums
+
+Open **Albums** on the web dashboard. **All photos** comes first and includes JPEGs from the SD root and all supported albums. Dated albums follow, newest first, then by name for equal dates. The date belongs to the album and can be edited.
+
+Create an album in the browser or copy JPEGs into a folder like `/albums/2026-07-12 Summer trip/`. Use `YYYY-MM-DD Name` and a title of up to 48 bytes. The frame reads the newest 48 albums, one folder level deep. Slideshow capacity is 1024 files or less depending on available memory. With **Boot from cache** enabled, root photos come from the RAW cache instead. Album photos still use JPEG sources.
+
+Upload JPEGs to the selected album or move existing photos between folders. Moving changes the file location on the card. Duplicate filenames in the destination are rejected. Only empty albums can be deleted. After edits use **Play & restart** to reload the slideshow. On the device use **Settings → Slideshow album → Save & Exit**. A missing album falls back to **All photos**.
+
+Use `GET /api/albums` for folder IDs and filenames. The empty ID represents the SD root for storage and all photos for playback. POST `{"album":"2026-07-12 Summer trip"}` or `{"album":""}` to `/api/config`. MQTT uses the folder ID or `All photos` on `command/album` and `settings/album`. Changing playback restarts the frame. Use the web portal only on trusted networks.
+
 ## :floppy_disk: SD Card Configuration
 
 > [!WARNING]
@@ -181,6 +191,7 @@ Example response:
   "theme_flavor": 0,
   "screen_orientation": 0,
   "menu_hold_ms": 1500,
+  "album": "",
   "led_brightness": 10,
   "led_enabled": true,
   "wifi_enabled": true,

@@ -32,6 +32,7 @@ p.subtitle { color: #a6adc8; margin-top: 0; margin-bottom: 30px; font-size: 15px
 <h1>CYD Photo Frame</h1>
 <p class='subtitle'>Version %APP_VERSION%</p>
 
+<a href="/albums" class="btn btn-upload">Albums</a>
 <a href="/upload" class="btn btn-upload">🖼️ Manage Photos</a>
 <a href="/settings" class="btn btn-settings">⚙️ Device Settings</a>
 <a href="/screenshot" class="btn btn-screenshot" target="_blank">📸 View Screenshot</a>

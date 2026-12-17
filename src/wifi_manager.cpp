@@ -17,6 +17,8 @@
 #include "touch_handler.h"
 extern TouchHandler touchHandler;
 #include "dashboard_html.h"
+#include "albums.h"
+#include "albums_html.h"
 #include "settings_html.h"
 #include "hardware_logic.h"
 #include <Update.h>
@@ -415,6 +417,8 @@ void WifiManager::handleNotFound() {
 }
 
 static File _uploadFile;
+static bool _uploadOk = false;
+static std::string _destination, _temporary;
 static size_t _uploadExpectedSize = 0;
 
 const char uploadHtml[] PROGMEM = R"rawliteral(
@@ -460,11 +464,11 @@ input[type="file"] { display: none; }
     <h1>CYD Photo Frame</h1>
     <p class="version">Version %APP_VERSION%</p>
 </div>
-    <p style="color: #a6adc8; font-size: 14px; margin-bottom: 20px; text-align: center;">Upload images or videos to display.</p>
+    <p style="color: #a6adc8; font-size: 14px; margin-bottom: 20px; text-align: center;">Upload JPEG photos to <strong id="destination"></strong>.<br><a style="color:#89b4fa" href="/albums">Manage albums</a></p>
 <div class="drop-zone" id="dropZone">
     <p>Drag & Drop images here<br>or click to browse</p>
 </div>
-<input type="file" id="fileInput" multiple accept="image/*,video/*">
+<input type="file" id="fileInput" multiple accept=".jpg,.jpeg">
 <div class="progress-list" id="progressList"></div>
 <button id="uploadBtn" class="upload-btn">Upload All</button>
 <button id="restartBtn" class="restart-btn">Restart Device</button>
@@ -472,6 +476,8 @@ input[type="file"] { display: none; }
 <p style="margin-top: 25px; margin-bottom: 0; font-size: 13px; color: #6c7086; text-align: center;">Built for %DEVICE_NAME% | <a href="https://github.com/nicholaswilde/cyd-photo-frame" target="_blank" style="color: #89b4fa; text-decoration: none;">GitHub</a></p>
 </div>
 <script>
+const album = new URLSearchParams(location.search).get("album") || "";
+document.getElementById("destination").textContent = album || "SD root";
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
 const progressList = document.getElementById('progressList');
@@ -509,12 +515,13 @@ function handleFiles(files) {
         el.id = 'item-' + id;
         el.innerHTML = `
             <div class="file-info">
-                <span class="file-name">${f.name}</span>
+                <span class="file-name"></span>
                 <div>
                     <span class='file-status' id='${id}'>Queued</span>
                     <button class="remove-btn" onclick="removeFile('${id}')">X</button>
                 </div>
             </div>`;
+        el.querySelector(".file-name").textContent = f.name;
         progressList.appendChild(el);
         filesQueue.push({file: f, id: id});
     }
@@ -563,12 +570,12 @@ async function processQueue() {
     formData.append('f', item.file);
     
     try {
-        let res = await fetch('/upload?size=' + item.file.size, { method: 'POST', body: formData });
+        let res = await fetch('/upload?size=' + item.file.size + "&album=" + encodeURIComponent(album), { method: 'POST', body: formData });
         if (res.ok) {
             statusEl.textContent = 'Done';
             statusEl.className = 'file-status success';
         } else {
-            statusEl.textContent = 'Error';
+            statusEl.textContent = await res.text();
             statusEl.className = 'file-status error';
         }
     } catch(e) {
@@ -598,6 +605,8 @@ void WifiManager::startScreenshotServer() {
         stopScreenshotServer();
     }
     WebServer* server = new WebServer(80);
+    Albums::routes(server);
+    server->on("/albums", HTTP_GET, [server]() { server->send_P(200, "text/html", albumsHtml); });
     server->on("/screenshot", [this]() { handleScreenshot(); });
     server->on("/api/orientation", HTTP_POST, [this]() { handleOrientation(); });
     server->on("/api/screen", HTTP_POST, [this]() { handleScreen(); });
@@ -662,47 +671,36 @@ void WifiManager::startScreenshotServer() {
         ESP.restart();
     });
 
-    server->on("/upload", HTTP_POST, [this]() {
-        WebServer* s = (WebServer*)_webServer;
-        s->send(200, "text/plain", "OK");
-    }, [this]() {
-        WebServer* s = (WebServer*)_webServer;
-        HTTPUpload& upload = s->upload();
+    server->on("/upload", HTTP_POST, [server]() {
+        server->send(_uploadOk ? 200 : 400, "text/plain", _uploadOk ? "OK" : "Upload failed. Check filename, space and duplicates.");
+        _uploadOk = false;
+    }, [server]() {
+        auto &upload = server->upload();
         if (upload.status == UPLOAD_FILE_START) {
-            _uploadExpectedSize = s->hasArg("size") ? s->arg("size").toInt() : 0;
-            String filename = upload.filename;
-            if (!filename.startsWith("/")) filename = "/" + filename;
-            Serial.printf("[Upload] Start: %s\n", filename.c_str());
-            _uploadFile = SD.open(filename, FILE_WRITE);
-            if (!_uploadFile) {
-                Serial.printf("[Upload] ERROR: Could not open %s for writing!\n", filename.c_str());
-            }
-        } else if (upload.status == UPLOAD_FILE_WRITE) {
-            if (_uploadFile) {
-                size_t written = _uploadFile.write(upload.buf, upload.currentSize);
-                if (written != upload.currentSize) {
-                    Serial.printf("[Upload] ERROR: Wrote %u bytes, but expected %u\n", written, upload.currentSize);
-                } else {
-                    Serial.printf("[Upload] Wrote chunk of %u bytes\n", upload.currentSize);
-                    if (_uploadExpectedSize > 0) {
-                        LVGLManager::updateUploadProgress(upload.totalSize, _uploadExpectedSize);
-                    }
-                }
-            } else {
-                Serial.println("[Upload] ERROR: Cannot write chunk, file is not open");
-            }
-        } else if (upload.status == UPLOAD_FILE_END) {
-            if (_uploadFile) {
+            _uploadOk = false;
+            _uploadExpectedSize = server->arg("size").toInt();
+            std::string id = server->arg("album").c_str();
+            auto name = upload.filename;
+            if (name.startsWith("/")) name.remove(0, 1);
+            _destination = Albums::photo(id, name.c_str());
+            if (_destination.empty() || !Albums::exists(id) || SD.exists(_destination.c_str())) return;
+            _temporary = _destination + ".part";
+            if (SD.exists(_temporary.c_str())) return;
+            _uploadFile = SD.open(_temporary.c_str(), FILE_WRITE);
+        } else if (_uploadFile && upload.status == UPLOAD_FILE_WRITE) {
+            if (_uploadFile.write(upload.buf, upload.currentSize) != upload.currentSize) {
                 _uploadFile.close();
-                Serial.printf("[Upload] End: %s, Total Size: %u\n", upload.filename.c_str(), upload.totalSize);
-            } else {
-                Serial.println("[Upload] End: ERROR (File was never opened)");
+                SD.remove(_temporary.c_str());
+            } else if (_uploadExpectedSize) {
+                LVGLManager::updateUploadProgress(upload.totalSize, _uploadExpectedSize);
             }
-        } else if (upload.status == UPLOAD_FILE_ABORTED) {
-            if (_uploadFile) {
-                _uploadFile.close();
-            }
-            Serial.println("[Upload] ABORTED");
+        } else if (_uploadFile && (upload.status == UPLOAD_FILE_END || upload.status == UPLOAD_FILE_ABORTED)) {
+            _uploadFile.close();
+            _uploadOk = upload.status == UPLOAD_FILE_END && upload.totalSize > 0 &&
+                (!_uploadExpectedSize || upload.totalSize == _uploadExpectedSize) &&
+                !SD.exists(_destination.c_str()) && SD.rename(_temporary.c_str(), _destination.c_str());
+            if (_uploadOk) Albums::invalidate(_destination);
+            else SD.remove(_temporary.c_str());
         }
     });
 
@@ -940,6 +938,10 @@ void WifiManager::handleSettings() {
 
 void WifiManager::handleSettingsSave() {
     WebServer* server = (WebServer*)_webServer;
+    if (server->hasArg("album") && !Albums::select(server->arg("album").c_str())) {
+        server->send(400, "text/plain", "Cannot select album");
+        return;
+    }
     Preferences prefs;
     prefs.begin("settings", false);
     
@@ -1061,6 +1063,7 @@ void WifiManager::handleApiConfigGet() {
     doc["inactivity_sleep"] = inactivitySleep;
     doc["theme_flavor"] = themeFlavor;
     doc["api_server_enabled"] = apiServerEnabled;
+    doc["album"] = Albums::active.c_str();
     doc["menu_hold_ms"] = touchHandler.menuHoldMs();
     doc["screen_orientation"] = screenOrientation;
     doc["led_brightness"] = (ledBrightness * 100) / 255;
@@ -1133,6 +1136,14 @@ void WifiManager::handleApiConfigPost() {
         MenuHold::index(doc["menu_hold_ms"].as<unsigned>()) < 0)) {
         server->send(400, "text/plain", "Invalid menu_hold_ms");
         return;
+    }
+    bool changeAlbum = false;
+    if (!doc["album"].isNull()) {
+        if (!doc["album"].is<const char*>() || !Albums::select(doc["album"].as<const char*>())) {
+            server->send(400, "text/plain", "Invalid album");
+            return;
+        }
+        changeAlbum = Albums::active != doc["album"].as<const char*>();
     }
     Preferences prefs;
     prefs.begin("settings", false);
@@ -1208,6 +1219,7 @@ void WifiManager::handleApiConfigPost() {
     prefs.end();
     
     server->send(200, "application/json", "{\"status\":\"ok\"}");
+    if (changeAlbum) { delay(400); ESP.restart(); }
 }
 
 #else

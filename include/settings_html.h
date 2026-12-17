@@ -43,6 +43,16 @@ button:hover { background: #f5c2e7; }
     <option value='3' %THEME_LATTE%>Latte</option>
 </select>
 
+<label for="album">Slideshow album</label>
+<select id="album" name="album" disabled></select>
+<a href="/albums">Manage albums</a>
+<script>
+fetch("/api/albums").then(r=>r.json()).then(items=>{
+ const field=document.getElementById("album");
+ for(const a of items)field.add(new Option(a.id||"All photos",a.id,a.active,a.active));
+ field.disabled=false;
+});
+</script>
 <label for='menu_hold_ms'>Hold center to open Settings</label>
 <select id='menu_hold_ms' name='menu_hold_ms'>
     <option value='1500' %HOLD_0%>1.5 seconds</option>

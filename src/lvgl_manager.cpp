@@ -1,3 +1,4 @@
+#include "albums.h"
 #include "lvgl_manager.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -753,6 +754,29 @@ void LVGLManager::buildSettings() {
         lv_obj_add_state(slider_led, LV_STATE_DISABLED);
     }
     lv_obj_add_event_cb(sw_led_enable, led_enable_switch_event_cb, LV_EVENT_VALUE_CHANGED, slider_led);
+
+    // One label per option. Album names cannot contain line breaks.
+    Albums::selected = Albums::active;
+    std::string options = "All photos";
+    unsigned selectedIndex = 0, index = 0;
+    for (const auto &id : Albums::list()) {
+        options += "\n" + id;
+        ++index;
+        if (id == Albums::selected) selectedIndex = index;
+    }
+    auto albumTitle = lv_label_create(list);
+    lv_label_set_text(albumTitle, "Slideshow album");
+    lv_obj_set_style_text_color(albumTitle, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
+    auto albums = lv_dropdown_create(list);
+    lv_obj_set_width(albums, LV_PCT(100));
+    lv_dropdown_set_options(albums, options.c_str());
+    lv_dropdown_set_selected(albums, selectedIndex);
+    lv_obj_add_event_cb(albums, [](lv_event_t *event) {
+        auto dropdown = lv_event_get_target(event);
+        char name[64] = {};
+        if (lv_dropdown_get_selected(dropdown)) lv_dropdown_get_selected_str(dropdown, name, sizeof(name));
+        Albums::selected = name;
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
 
     // 3. Delay Dropdown
     lv_obj_t * row_delay = lv_obj_create(list);

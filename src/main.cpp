@@ -1,3 +1,4 @@
+#include "albums.h"
 #include "settings_pin.h"
 #include <Arduino.h>
 #include <SPI.h>
@@ -112,6 +113,7 @@ void emitMqttSettings() {
       mqttManager->publish("settings/theme", themes[currentThemeFlavor], true);
     }
     
+    mqttManager->publish("settings/album", Albums::active.empty() ? "All photos" : Albums::active.c_str(), true);
     mqttManager->publish("settings/menu_hold", MenuHold::labels[MenuHold::index(touchHandler.menuHoldMs())], true);
     const char* orientations[] = {"Portrait Rev", "Landscape", "Portrait", "Landscape Rev"};
     if (currentOrientation >= 0 && currentOrientation < 4) {
@@ -200,6 +202,9 @@ void handleMqttMessage(const String& topic, const String& payload) {
     prefs.putUInt("cached_theme", (uint32_t)currentThemeFlavor);
     settingsChanged = true;
     pendingRestart = true;
+  } else if (topic.endsWith("command/album")) {
+    std::string id = payload == "All photos" ? "" : payload.c_str();
+    if (id != Albums::active && Albums::select(id)) pendingRestart = true;
   } else if (topic.endsWith("command/menu_hold")) {
     for (unsigned i = 0; i < MenuHold::count; ++i) {
       if (payload == MenuHold::labels[i]) {
@@ -296,12 +301,7 @@ inline uint64_t fnv1a_hash(const char* str) {
 #define CTP_MANTLE   RGB888_TO_RGB565(getCatppuccinFlavor(currentThemeFlavor).mantle)
 
 std::string getCachePath(const std::string& originalPath) {
-  size_t lastDot = originalPath.find_last_of('.');
-  std::string base = (lastDot == std::string::npos) ? originalPath : originalPath.substr(0, lastDot);
-  if (base.rfind("/", 0) == 0) {
-    base = base.substr(1);
-  }
-  return "/cache/" + base + "_" + std::to_string(tft.width()) + "x" + std::to_string(tft.height()) + ".raw";
+  return Albums::cachePath(originalPath, tft.width(), tft.height());
 }
 
 bool renderRawImage(const char* filename) {
@@ -963,45 +963,7 @@ bool renderScaledJpg(const char* filename) {
 }
 
 void populateCache() {
-  fileCache.clear();
-  const char* targetDir = bootFromCache ? "/cache" : "/";
-  if (!SD.exists(targetDir)) {
-    Serial.printf("Error: Directory %s does not exist!\n", targetDir);
-    return;
-  }
-  File root = SD.open(targetDir);
-  if (!root) {
-    Serial.println("Error: Failed to open root/cache directory.");
-    return;
-  }
-  File file = root.openNextFile();
-  while (file) {
-    yield(); // Prevent Watchdog Timer resets if directory is huge
-    if (!file.isDirectory()) {
-      const char* path = file.path();
-      size_t len = strlen(path);
-      if (bootFromCache) {
-        if (len > 4 && strcasecmp(&path[len - 4], ".raw") == 0) {
-          if (!fileCache.addFile(path)) {
-            Serial.println("[Cache] Full.");
-            file.close();
-            break;
-          }
-        }
-      } else {
-        if (len > 4 && (strcasecmp(&path[len - 4], ".jpg") == 0 || (len > 5 && strcasecmp(&path[len - 5], ".jpeg") == 0))) {
-          if (!fileCache.addFile(path)) {
-            Serial.println("[Cache] Full.");
-            file.close();
-            break;
-          }
-        }
-      }
-    }
-    file.close();
-    file = root.openNextFile();
-  }
-  root.close();
+  Albums::populate();
 }
 
 void saveConfig() {
@@ -1032,7 +994,7 @@ void triggerExitSettings() {
     prefs.end();
   }
 
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
       LVGLManager::showRebootConfirmDialog();
   } else {
       pendingExitSettings = true;
@@ -1053,10 +1015,14 @@ static void applySettings() {
   }
 
   saveConfig();
+  if (Albums::active != Albums::selected && !Albums::select(Albums::selected)) {
+    Serial.println("[Albums] Could not save selection");
+    Albums::selected = Albums::active;
+  }
 
 #if !defined(NATIVE_TEST)
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
-    Serial.println("[System] Theme flavor, orientation, or WiFi setting changed. Rebooting...");
+  if (Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+    Serial.println("[System] Album, theme, orientation, or WiFi setting changed. Rebooting...");
     delay(500);
     ESP.restart();
   }
@@ -1370,6 +1336,7 @@ void setup() {
     showSDError(); // Blocks execution here if failed
   }
   Serial.println("SD Card mounted successfully.");
+  Albums::load();
 
   if (isWifiEnabled) {
     // WiFi Manager already initialized at the start of setup()
@@ -1523,7 +1490,7 @@ void setup() {
     cachedWifiEnabled = isWifiEnabled; // Sync local variable
   }
 
-  if (!bypassOptimization && !bootFromCache) {
+  if (!bypassOptimization && (!bootFromCache || !Albums::active.empty())) {
     // Scan for files that need optimization/caching
     size_t totalImages = fileCache.size();
     std::vector<size_t> filesToCache;
