@@ -1410,7 +1410,14 @@ void setup() {
     led.setState(LedManager::STATE_ERROR);
     LVGLManager::showNoPhotosWarning();
     while(true) {
-      LVGLManager::handle();
+        static unsigned long lastDebug = 0;
+
+        if (millis() - lastDebug >= 2000) {
+            lastDebug = millis();
+            Serial.println("[DEBUG] ESP32 alive - No Photos");
+        }
+
+        LVGLManager::handle();
       if (isWifiEnabled) wifiManager->update();
       if (pendingExitSettings) {
         pendingExitSettings = false;

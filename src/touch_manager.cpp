@@ -17,13 +17,9 @@ void setMockTouch(bool touched, int x, int y) {
     mockX = x;
     mockY = y;
 }
-#elif defined(ILI9341_DRIVER)
-#include <Arduino.h>
-#include <SPI.h>
-#include <XPT2046_Touchscreen.h>
+#elif defined(ILI9341_DRIVER) || defined(ST7789_DRIVER)
 
-static SPIClass touchSPI(HSPI);
-static XPT2046_Touchscreen touch(XPT2046_CS, XPT2046_IRQ);
+#include <Arduino.h>
 
 static bool s_lastTouched = false;
 static int s_lastX = 0;
@@ -31,36 +27,100 @@ static int s_lastY = 0;
 static unsigned long s_lastSampleMs = 0;
 static unsigned long s_lastTouchTimeMs = 0;
 
-static void updateTouchSample() {
-    unsigned long now = millis();
-    if (now - s_lastSampleMs < 10) {
-        return;
+static uint16_t readChannel(uint8_t command) {
+    for (uint8_t mask = 0x80; mask; mask >>= 1) {
+        digitalWrite(XPT2046_MOSI, (command & mask) != 0);
+        delayMicroseconds(5);
+        digitalWrite(XPT2046_CLK, HIGH);
+        delayMicroseconds(5);
+        digitalWrite(XPT2046_CLK, LOW);
     }
-    s_lastSampleMs = now;
 
-    if (touch.touched()) {
-        TS_Point p = touch.getPoint();
-        if (p.x == 0 && p.y == 0) {
-            if (now - s_lastTouchTimeMs > 50) {
-                s_lastTouched = false; // Ignore phantom touches
-            }
-        } else {
-            s_lastX = p.x;
-            s_lastY = p.y;
-            s_lastTouched = true;
-            s_lastTouchTimeMs = now;
-        }
-    } else {
-        if (now - s_lastTouchTimeMs > 50) {
-            s_lastTouched = false;
-        }
+    digitalWrite(XPT2046_MOSI, LOW);
+
+    uint16_t result = 0;
+
+    for (int bit = 0; bit < 16; bit++) {
+        digitalWrite(XPT2046_CLK, HIGH);
+        delayMicroseconds(5);
+        digitalWrite(XPT2046_CLK, LOW);
+        delayMicroseconds(5);
+
+        result = (result << 1) |
+                 digitalRead(XPT2046_MISO);
     }
+
+    return result >> 4;
+}
+
+static int medianTouch(int a, int b, int c) {
+    return a + b + c
+         - min(a, min(b, c))
+         - max(a, max(b, c));
 }
 
 void TouchManager::begin() {
-    touchSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
-    touch.begin(touchSPI);
-    touch.setRotation(1); // landscape
+    pinMode(XPT2046_CS, OUTPUT);
+    digitalWrite(XPT2046_CS, HIGH);
+
+    pinMode(XPT2046_CLK, OUTPUT);
+    pinMode(XPT2046_MOSI, OUTPUT);
+    pinMode(XPT2046_MISO, INPUT);
+
+    digitalWrite(XPT2046_CLK, LOW);
+    digitalWrite(XPT2046_MOSI, LOW);
+
+    Serial.println("[Touch] Software SPI initialized");
+}
+
+static void updateTouchSample() {
+    unsigned long now = millis();
+
+    if (now - s_lastSampleMs < 10) return;
+
+    s_lastSampleMs = now;
+
+    digitalWrite(XPT2046_CS, LOW);
+
+    int z1 = readChannel(0xB1);
+    int z2 = readChannel(0xC1);
+    int pressure = z1 + 4095 - z2;
+
+    if (pressure >= 400) {
+        readChannel(0x91);
+        readChannel(0xD1);
+
+        int x[3], y[3];
+
+        for (int i = 0; i < 3; i++) {
+            y[i] = readChannel(0xD1);
+            x[i] = readChannel(0x91);
+        }
+
+        int rawX = medianTouch(x[0], x[1], x[2]);
+        int rawY = medianTouch(y[0], y[1], y[2]);
+
+        if (rawX > 0 && rawX < 4095 &&
+            rawY > 0 && rawY < 4095) {
+
+            s_lastX = rawX;
+            s_lastY = rawY;
+            s_lastTouched = true;
+            s_lastTouchTimeMs = now;
+
+            Serial.printf(
+                "[Touch] X=%d Y=%d Z=%d\n",
+                rawX, rawY, pressure
+            );
+        }
+    }
+
+    readChannel(0xD0);
+    digitalWrite(XPT2046_CS, HIGH);
+
+    if (now - s_lastTouchTimeMs > 50) {
+        s_lastTouched = false;
+    }
 }
 
 bool TouchManager::isTouched() {
