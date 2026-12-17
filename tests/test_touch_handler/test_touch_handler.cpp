@@ -55,6 +55,17 @@ void test_touch_handler_no_touch(void) {
     TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(false, 2000, 2000, 1000));
 }
 
+void test_separate_center_taps_restart_hold_timer(void) {
+    TouchHandler handler(320, 240);
+    TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 1000));
+    TEST_ASSERT_EQUAL(TouchZone::MID_CENTER, handler.processTouch(false, 0, 0, 1100));
+    TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 5000));
+    TEST_ASSERT_EQUAL(TouchZone::MID_CENTER, handler.processTouch(false, 0, 0, 5100));
+    TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 8000));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 2000, 2000, 9499));
+    TEST_ASSERT_EQUAL(TouchZone::LONG_PRESS_MID_CENTER, handler.processTouch(true, 2000, 2000, 9500));
+}
+
 void test_touch_handler_long_press(void) {
     TouchHandler handler(320, 240);
     
@@ -115,6 +126,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_touch_handler_zones);
     RUN_TEST(test_touch_handler_no_touch);
     RUN_TEST(test_touch_handler_long_press);
+    RUN_TEST(test_separate_center_taps_restart_hold_timer);
     RUN_TEST(test_touch_handler_portrait_zones);
     RUN_TEST(test_touch_handler_portrait_resistive_mapping);
     return UNITY_END();

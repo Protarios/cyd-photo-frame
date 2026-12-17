@@ -173,6 +173,8 @@ void open(Mode next, void (*yes)() = nullptr, void (*no)() = nullptr) {
 }
 }
 
+bool visible() { return panel != nullptr; }
+
 bool enabled() {
     Record r;
     return readRecord(r) != Status::Off;

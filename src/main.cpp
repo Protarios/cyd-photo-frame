@@ -1,3 +1,4 @@
+#include "settings_pin.h"
 #include <Arduino.h>
 #include <SPI.h>
 #include <FS.h>
@@ -1183,6 +1184,28 @@ void onWiFiDisconnect(WiFiEvent_t event, WiFiEventInfo_t info) {
     }
 }
 
+static bool handlePortalTouch() {
+  int x = 0, y = 0;
+  bool touched = currentState != STATE_SETTINGS && TouchManager::getTouchPoint(x, y);
+#ifndef NATIVE_TEST
+  if (SettingsPin::visible()) touched = false;
+#endif
+  const auto now = millis();
+  if (touched) lastTouchTimeMs = now;
+  // Releases must reach the gesture tracker even when LVGL handles the tap.
+  if (touchHandler.processTouch(touched, x, y, now) != TouchZone::LONG_PRESS_MID_CENTER)
+    return false;
+
+  Serial.println("[Touch] Long Press Center in AP Mode - Entering Settings Menu");
+  currentState = STATE_SETTINGS;
+  led.setState(LedManager::STATE_SETTINGS);
+  slideshowTimer.setPaused(true);
+  tft.fillScreen(CTP_BASE);
+  LVGLManager::hideAPModeScreen();
+  LVGLManager::showSettings();
+  return true;
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.println("[System] Booting ESP32 CYD Photo Frame...");
@@ -1377,23 +1400,7 @@ void setup() {
           LVGLManager::showAPModeScreen(wifiManager->getAPSSID().c_str(), wifiManager->getIPAddress().c_str());
         }
 
-        bool touched = TouchManager::isTouched();
-        if (touched) {
-          int tx = 0, ty = 0;
-          if (TouchManager::getTouchPoint(tx, ty)) {
-            lastTouchTimeMs = millis();
-            TouchZone zone = touchHandler.processTouch(touched, tx, ty, millis());
-            if (zone == TouchZone::LONG_PRESS_MID_CENTER && currentState != STATE_SETTINGS) {
-              Serial.println("[Touch] Long Press Center in AP Mode - Entering Settings Menu");
-              currentState = STATE_SETTINGS;
-              led.setState(LedManager::STATE_SETTINGS);
-              slideshowTimer.setPaused(true);
-              tft.fillScreen(CTP_BASE);
-              LVGLManager::hideAPModeScreen();
-              LVGLManager::showSettings();
-            }
-          }
-        }
+        handlePortalTouch();
         delay(5);
       }
       LVGLManager::hideAPModeScreen();
@@ -1857,24 +1864,7 @@ void loop() {
     analogWrite(TFT_BL, currentBrightness);
 #endif
 
-    // Check for touch input to go to settings in AP Mode
-    bool touched = TouchManager::isTouched();
-    int rawX = 0, rawY = 0;
-    if (touched) {
-      TouchManager::getTouchPoint(rawX, rawY);
-      lastTouchTimeMs = millis();
-      TouchZone zone = touchHandler.processTouch(touched, rawX, rawY, millis());
-      if (zone == TouchZone::LONG_PRESS_MID_CENTER) {
-        Serial.println("[Touch] Long Press Center in AP Mode - Entering Settings Menu");
-        currentState = STATE_SETTINGS;
-        led.setState(LedManager::STATE_SETTINGS);
-        slideshowTimer.setPaused(true);
-        tft.fillScreen(CTP_BASE);
-        LVGLManager::hideAPModeScreen();
-        apScreenShown = false;
-        LVGLManager::showSettings();
-      }
-    }
+    if (handlePortalTouch()) apScreenShown = false;
 
     delay(5);
     return;
