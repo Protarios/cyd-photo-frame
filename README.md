@@ -47,7 +47,7 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 | **Middle-Left** | Show **previous** photo |
 | **Middle-Right** | Show **next** photo |
 | **Middle-Center (Tap)** | **Pause / Resume** slideshow |
-| **Middle-Center (Long Press, 1.5s)** | **Open Settings Menu** |
+| **Middle-Center (Long Press, default 1.5s)** | **Open Settings Menu** |
 | **Top-Left** | Increase backlight brightness |
 | **Bottom-Left** | Decrease backlight brightness |
 | **Top-Center** | Toggle filename banner display |
@@ -58,6 +58,8 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 ## :floppy_disk: SD Card Configuration
 
 > [!WARNING]
+**Settings → Menu hold** sets the continuous center press for the slideshow and captive portal. Choose 1.5s (default), 3s, 5s or 10s and tap **Save & Exit**. The Settings button on the empty-card screen still opens with one tap. The web settings offer the same choices. Use `menu_hold_ms` (1500, 3000, 5000 or 10000) via `/api/config` or send `1.5s`, `3s`, `5s` or `10s` to MQTT `command/menu_hold` (state topic `settings/menu_hold`).
+
 **Settings → Set PIN** protects the on-device settings menu. Enter 4–6 digits twice, pressing OK after each entry. Leading zeros count. X cancels and Del removes a digit. Changes take effect immediately. Open Settings again to use Change PIN or Remove PIN. Removal requires the current PIN. Five incorrect attempts trigger a 30-second delay. The SD setup shortcut also requests the PIN. This lock does not secure Wi-Fi, web configuration, MQTT, serial access or the removable card. There is no master PIN. Erasing ESP32 flash also clears saved settings and requires reflashing.
 
 **Settings → SD setup (restart)** opens an offline maintenance menu. Save settings first and finish any uploads. The same button is available if mounting fails. Boot never formats automatically.
@@ -91,7 +93,7 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 
 **Using a phone:**
 
-1. Open the **Settings** menu by long-pressing the center of the screen for 1.5 seconds.
+1. Open the **Settings** menu by long-pressing the center of the screen for the configured duration (default 1.5 seconds).
 2. Toggle the **WiFi** switch to **ON**, then tap **Save & Exit**. The device will save your preference and reboot into Wi-Fi mode.
 3. If no network credentials are configured yet (or if the saved network is out of range), the frame enters **Access Point (AP) Mode** and displays the setup screen on the TFT display prior to running photo calculation and optimization:
    - **AP SSID:** `cyd-photo-frame-<mac>` *(where `<mac>` is the last 4 digits of the MAC address)*
@@ -178,6 +180,7 @@ Example response:
   "inactivity_sleep": false,
   "theme_flavor": 0,
   "screen_orientation": 0,
+  "menu_hold_ms": 1500,
   "led_brightness": 10,
   "led_enabled": true,
   "wifi_enabled": true,

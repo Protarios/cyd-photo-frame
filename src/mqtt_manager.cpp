@@ -94,6 +94,7 @@ void MqttManager::onMqttConnect(bool sessionPresent) {
     subscribe("command/auto_brightness", 0);
     subscribe("command/screensaver", 0);
     subscribe("command/screen_orientation", 0);
+    subscribe("command/menu_hold", 0);
     subscribe("command/slideshow_interval", 0);
     subscribe("command/random_mode", 0);
     subscribe("command/show_filename", 0);
@@ -201,6 +202,8 @@ void MqttManager::publishHADiscovery() {
     // Screen Orientation (Select)
     String orientPayload = "{\"name\":\"Screen Orientation\",\"state_topic\":\"" + _baseTopic + "settings/screen_orientation\",\"command_topic\":\"" + _baseTopic + "command/screen_orientation\",\"options\":[\"Portrait Rev\",\"Landscape\",\"Portrait\",\"Landscape Rev\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_orientation\"," + deviceJson + "}";
     _mqttClient.publish(("homeassistant/select/" + deviceId + "/orientation/config").c_str(), 0, true, orientPayload.c_str());
+    String holdPayload = "{\"name\":\"Menu hold\",\"state_topic\":\"" + _baseTopic + "settings/menu_hold\",\"command_topic\":\"" + _baseTopic + "command/menu_hold\",\"options\":[\"1.5s\",\"3s\",\"5s\",\"10s\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_menu_hold\"," + deviceJson + "}";
+    _mqttClient.publish(("homeassistant/select/" + deviceId + "/menu_hold/config").c_str(), 0, true, holdPayload.c_str());
     vTaskDelay(pdMS_TO_TICKS(50));
     // Slideshow Interval (Select)
     String updPayload = "{\"name\":\"Slideshow Interval\",\"state_topic\":\"" + _baseTopic + "settings/slideshow_interval\",\"command_topic\":\"" + _baseTopic + "command/slideshow_interval\",\"options\":[\"2s\",\"5s\",\"10s\",\"15s\",\"30s\",\"60s\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_interval\"," + deviceJson + "}";

@@ -112,6 +112,7 @@ void emitMqttSettings() {
       mqttManager->publish("settings/theme", themes[currentThemeFlavor], true);
     }
     
+    mqttManager->publish("settings/menu_hold", MenuHold::labels[MenuHold::index(touchHandler.menuHoldMs())], true);
     const char* orientations[] = {"Portrait Rev", "Landscape", "Portrait", "Landscape Rev"};
     if (currentOrientation >= 0 && currentOrientation < 4) {
       mqttManager->publish("settings/screen_orientation", orientations[currentOrientation], true);
@@ -199,6 +200,15 @@ void handleMqttMessage(const String& topic, const String& payload) {
     prefs.putUInt("cached_theme", (uint32_t)currentThemeFlavor);
     settingsChanged = true;
     pendingRestart = true;
+  } else if (topic.endsWith("command/menu_hold")) {
+    for (unsigned i = 0; i < MenuHold::count; ++i) {
+      if (payload == MenuHold::labels[i]) {
+        touchHandler.setMenuHoldMs(MenuHold::durations[i]);
+        prefs.putUInt("menu_hold_ms", touchHandler.menuHoldMs());
+        settingsChanged = true;
+        break;
+      }
+    }
   } else if (topic.endsWith("command/screen_orientation")) {
     int rot = 1;
     if (payload == "Portrait Rev") rot = 0;
@@ -999,6 +1009,7 @@ void saveConfig() {
   prefs.begin("settings", false);
   HardwareLogic::saveSettings(prefs, currentBrightness, isAutoBrightness, slideshowTimer.getInterval(), isRandomMode, showFilename, isInactivitySleep, currentThemeFlavor, currentOrientation, currentLedBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
   prefs.putBool("api_srv", isApiEnabled);
+  prefs.putUInt("menu_hold_ms", touchHandler.menuHoldMs());
   prefs.end();
   Serial.println("[System] Settings saved to NVS.");
 }
@@ -1221,6 +1232,7 @@ void setup() {
     unsigned long loadedDelay = slideshowTimer.getInterval();
     HardwareLogic::loadSettings(prefs, currentBrightness, isAutoBrightness, loadedDelay, isRandomMode, showFilename, isInactivitySleep, currentThemeFlavor, currentOrientation, currentLedBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
     isApiEnabled = prefs.getBool("api_srv", DEFAULT_API_SERVER_ENABLED);
+    touchHandler.setMenuHoldMs(prefs.getUInt("menu_hold_ms", DEFAULT_MENU_HOLD_MS));
     
     // Snap loaded delay to valid intervals (2, 5, 10, 15, 30, 60) for MQTT/HTML dropdown compatibility
     if (loadedDelay <= 3500) loadedDelay = 2000;
@@ -2027,7 +2039,9 @@ void loop() {
           slideshowTimer.setPaused(true);
         }
       } else if (zone == TouchZone::MID_CENTER_DOWN) {
-        showToastBanner("Hold screen for settings...", 1500);
+        char hint[48];
+        snprintf(hint, sizeof(hint), "Hold %s for settings", MenuHold::labels[MenuHold::index(touchHandler.menuHoldMs())]);
+        showToastBanner(hint, touchHandler.menuHoldMs());
       } else if (zone == TouchZone::MID_CENTER) {
         bool isPaused = !slideshowTimer.isPaused();
         slideshowTimer.setPaused(isPaused);

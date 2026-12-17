@@ -14,6 +14,8 @@
 #include "screenshot_manager.h"
 #include "lvgl_manager.h"
 #include "settings_pin.h"
+#include "touch_handler.h"
+extern TouchHandler touchHandler;
 #include "dashboard_html.h"
 #include "settings_html.h"
 #include "hardware_logic.h"
@@ -886,6 +888,9 @@ void WifiManager::handleSettings() {
     html.replace("%THEME_FRAPPE%", themeFlavor == 2 ? "selected" : "");
     html.replace("%THEME_LATTE%", themeFlavor == 3 ? "selected" : "");
     
+    for (unsigned i = 0; i < MenuHold::count; ++i) {
+        html.replace(String("%HOLD_") + i + "%", touchHandler.menuHoldMs() == MenuHold::durations[i] ? "selected" : "");
+    }
     html.replace("%ORIENT_0%", screenOrientation == 0 ? "selected" : "");
     html.replace("%ORIENT_1%", screenOrientation == 1 ? "selected" : "");
     html.replace("%ORIENT_2%", screenOrientation == 2 ? "selected" : "");
@@ -958,6 +963,12 @@ void WifiManager::handleSettingsSave() {
     HardwareLogic::loadSettings(prefs, brightness, autoBright, delayMs, randomMode, showFilename, inactivitySleep, themeFlavor, screenOrientation, ledBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
     
     if (server->hasArg("theme_flavor")) themeFlavor = server->arg("theme_flavor").toInt();
+    if (server->hasArg("menu_hold_ms")) {
+        String value = server->arg("menu_hold_ms");
+        for (auto ms : MenuHold::durations) {
+            if (value == String(ms)) prefs.putUInt("menu_hold_ms", ms);
+        }
+    }
     if (server->hasArg("screen_orientation")) screenOrientation = server->arg("screen_orientation").toInt();
     if (server->hasArg("brightness")) brightness = (server->arg("brightness").toInt() * 255) / 100;
     
@@ -1050,6 +1061,7 @@ void WifiManager::handleApiConfigGet() {
     doc["inactivity_sleep"] = inactivitySleep;
     doc["theme_flavor"] = themeFlavor;
     doc["api_server_enabled"] = apiServerEnabled;
+    doc["menu_hold_ms"] = touchHandler.menuHoldMs();
     doc["screen_orientation"] = screenOrientation;
     doc["led_brightness"] = (ledBrightness * 100) / 255;
     doc["led_enabled"] = isLedEnabled;
@@ -1117,6 +1129,11 @@ void WifiManager::handleApiConfigPost() {
         return;
     }
 
+    if (!doc["menu_hold_ms"].isNull() && (!doc["menu_hold_ms"].is<unsigned>() ||
+        MenuHold::index(doc["menu_hold_ms"].as<unsigned>()) < 0)) {
+        server->send(400, "text/plain", "Invalid menu_hold_ms");
+        return;
+    }
     Preferences prefs;
     prefs.begin("settings", false);
     
@@ -1182,6 +1199,10 @@ void WifiManager::handleApiConfigPost() {
     if (!doc["static_subnet"].isNull()) prefs.putString("static_sn", doc["static_subnet"].as<String>());
     if (!doc["static_dns"].isNull()) prefs.putString("static_dns", doc["static_dns"].as<String>());
     
+    if (!doc["menu_hold_ms"].isNull()) {
+        touchHandler.setMenuHoldMs(doc["menu_hold_ms"].as<unsigned>());
+        prefs.putUInt("menu_hold_ms", touchHandler.menuHoldMs());
+    }
     HardwareLogic::saveSettings(prefs, brightness, autoBright, delayMs, randomMode, showFilename, inactivitySleep, themeFlavor, screenOrientation, ledBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
     
     prefs.end();

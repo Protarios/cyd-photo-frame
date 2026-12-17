@@ -43,6 +43,13 @@ button:hover { background: #f5c2e7; }
     <option value='3' %THEME_LATTE%>Latte</option>
 </select>
 
+<label for='menu_hold_ms'>Hold center to open Settings</label>
+<select id='menu_hold_ms' name='menu_hold_ms'>
+    <option value='1500' %HOLD_0%>1.5 seconds</option>
+    <option value='3000' %HOLD_1%>3 seconds</option>
+    <option value='5000' %HOLD_2%>5 seconds</option>
+    <option value='10000' %HOLD_3%>10 seconds</option>
+</select>
 <label for='screen_orientation' title='Set the rotation of the screen'>Screen Orientation</label>
 <select id='screen_orientation' name='screen_orientation'>
     <option value='0' %ORIENT_0%>Portrait (0°)</option>

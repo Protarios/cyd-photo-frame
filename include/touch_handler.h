@@ -1,5 +1,16 @@
 #ifndef TOUCH_HANDLER_H
 #define TOUCH_HANDLER_H
+#include "config/config.h"
+
+namespace MenuHold {
+constexpr unsigned durations[] = {1500, 3000, 5000, 10000};
+constexpr const char *labels[] = {"1.5s", "3s", "5s", "10s"};
+constexpr unsigned count = sizeof(durations) / sizeof(durations[0]);
+inline int index(unsigned ms) {
+    for (unsigned i = 0; i < count; ++i) if (durations[i] == ms) return i;
+    return -1;
+}
+}
 
 enum class TouchZone {
     NONE,
@@ -18,6 +29,10 @@ enum class TouchZone {
 
 class TouchHandler {
 public:
+    unsigned menuHoldMs() const { return m_menuHoldMs; }
+    void setMenuHoldMs(unsigned ms) {
+        m_menuHoldMs = MenuHold::index(ms) >= 0 ? ms : DEFAULT_MENU_HOLD_MS;
+    }
     TouchHandler(int displayWidth, int displayHeight, unsigned long debounceMs = 300);
     
     TouchZone processTouch(bool isTouched, int rawX, int rawY, unsigned long currentTimeMs);
@@ -36,6 +51,7 @@ public:
     }
 
 private:
+    unsigned m_menuHoldMs = DEFAULT_MENU_HOLD_MS;
     int m_displayWidth;
     int m_displayHeight;
     unsigned long m_debounceMs;

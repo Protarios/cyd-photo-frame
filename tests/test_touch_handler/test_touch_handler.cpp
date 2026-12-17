@@ -55,6 +55,24 @@ void test_touch_handler_no_touch(void) {
     TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(false, 2000, 2000, 1000));
 }
 
+void test_menu_hold_durations(void) {
+    TouchHandler handler(320, 240);
+    unsigned long start = 1000;
+    TEST_ASSERT_EQUAL_UINT(1500, handler.menuHoldMs());
+    const unsigned options[] = {1500, 3000, 5000, 10000};
+    for (unsigned ms : options) {
+        handler.setMenuHoldMs(ms);
+        TEST_ASSERT_EQUAL_UINT(ms, handler.menuHoldMs());
+        TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, start));
+        TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 2000, 2000, start + ms - 1));
+        TEST_ASSERT_EQUAL(TouchZone::LONG_PRESS_MID_CENTER, handler.processTouch(true, 2000, 2000, start + ms));
+        TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(false, 0, 0, start + ms + 100));
+        start += ms + 1000;
+    }
+    handler.setMenuHoldMs(4200);
+    TEST_ASSERT_EQUAL_UINT(1500, handler.menuHoldMs());
+}
+
 void test_separate_center_taps_restart_hold_timer(void) {
     TouchHandler handler(320, 240);
     TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 1000));
@@ -126,6 +144,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_touch_handler_zones);
     RUN_TEST(test_touch_handler_no_touch);
     RUN_TEST(test_touch_handler_long_press);
+    RUN_TEST(test_menu_hold_durations);
     RUN_TEST(test_separate_center_taps_restart_hold_timer);
     RUN_TEST(test_touch_handler_portrait_zones);
     RUN_TEST(test_touch_handler_portrait_resistive_mapping);

@@ -70,6 +70,7 @@ static lv_obj_t* sw_sleep_ptr = nullptr;
 static lv_obj_t* sw_bypass_opt_ptr = nullptr;
 static lv_obj_t* sw_boot_cache_ptr = nullptr;
 static lv_obj_t* dd_delay_ptr = nullptr;
+static lv_obj_t* dd_hold_ptr = nullptr;
 static lv_obj_t* dd_theme_ptr = nullptr;
 static lv_obj_t* dd_orient_ptr = nullptr;
 static lv_obj_t* settings_wifi_icon = nullptr;
@@ -461,6 +462,10 @@ void LVGLManager::handle() {
                 if (bootFromCache && !lv_obj_has_state(sw_boot_cache_ptr, LV_STATE_CHECKED)) lv_obj_add_state(sw_boot_cache_ptr, LV_STATE_CHECKED);
                 else if (!bootFromCache && lv_obj_has_state(sw_boot_cache_ptr, LV_STATE_CHECKED)) lv_obj_clear_state(sw_boot_cache_ptr, LV_STATE_CHECKED);
             }
+            if (dd_hold_ptr) {
+                auto i = MenuHold::index(touchHandler.menuHoldMs());
+                if (lv_dropdown_get_selected(dd_hold_ptr) != i) lv_dropdown_set_selected(dd_hold_ptr, i);
+            }
             if (dd_delay_ptr) {
                 unsigned long interval_sec = slideshowTimer.getInterval() / 1000UL;
                 int sel_idx = 2; // Default 10s
@@ -778,6 +783,28 @@ void LVGLManager::buildSettings() {
     lv_dropdown_set_selected(dd_delay, sel_idx);
     lv_obj_add_event_cb(dd_delay, delay_dropdown_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     
+    lv_obj_t * row_hold = lv_obj_create(list);
+    lv_obj_clear_flag(row_hold, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(row_hold, LV_PCT(100), 40);
+    lv_obj_set_flex_flow(row_hold, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row_hold, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_bg_color(row_hold, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).mantle), 0);
+    lv_obj_set_style_border_width(row_hold, 0, 0);
+    lv_obj_set_style_pad_all(row_hold, 5, 0);
+
+    lv_obj_t * lbl_hold = lv_label_create(row_hold);
+    lv_label_set_text(lbl_hold, "Menu hold");
+    lv_obj_set_style_text_color(lbl_hold, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
+
+    lv_obj_t * dd_hold = lv_dropdown_create(row_hold);
+    dd_hold_ptr = dd_hold;
+    lv_dropdown_set_options(dd_hold, "1.5s\n3s\n5s\n10s");
+    lv_obj_set_width(dd_hold, 94);
+    lv_dropdown_set_selected(dd_hold, MenuHold::index(touchHandler.menuHoldMs()));
+    lv_obj_add_event_cb(dd_hold, [](lv_event_t *e) {
+        auto i = lv_dropdown_get_selected(lv_event_get_target(e));
+        if (i < MenuHold::count) touchHandler.setMenuHoldMs(MenuHold::durations[i]);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
     // 4. Random Mode
     lv_obj_t * row_random = lv_obj_create(list);
     lv_obj_clear_flag(row_random, LV_OBJ_FLAG_SCROLLABLE);
@@ -1055,6 +1082,7 @@ void LVGLManager::hideSettings() {
         sw_bypass_opt_ptr = nullptr;
         sw_boot_cache_ptr = nullptr;
         dd_delay_ptr = nullptr;
+        dd_hold_ptr = nullptr;
         dd_theme_ptr = nullptr;
         dd_orient_ptr = nullptr;
         settings_wifi_icon = nullptr;

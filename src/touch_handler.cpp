@@ -69,7 +69,7 @@ TouchZone TouchHandler::processTouch(bool isTouched, int rawX, int rawY, unsigne
     } else {
         if (currentZone == m_touchStartZone && m_touchStartZone == TouchZone::MID_CENTER) {
             if (!m_longPressTriggered) {
-                if (currentTimeMs - m_touchStartTimeMs >= 1500) {
+                if (currentTimeMs - m_touchStartTimeMs >= m_menuHoldMs) {
                     m_longPressTriggered = true;
                     return TouchZone::LONG_PRESS_MID_CENTER;
                 }
