@@ -92,7 +92,7 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 3. If no network credentials are configured yet (or if the saved network is out of range), the frame enters **Access Point (AP) Mode** and displays the setup screen on the TFT display prior to running photo calculation and optimization:
    - **AP SSID:** `cyd-photo-frame-<mac>` *(where `<mac>` is the last 4 digits of the MAC address)*
    - **IP Address:** `192.168.4.1`
-4. Connect your phone or computer to the frame's Wi-Fi Access Point (`cyd-photo-frame-XXXX`).
+4. Scan the Wi-Fi QR code on the display to join the open setup network. Tap the code to switch between Wi-Fi and the portal URL. For a password-protected setup network, join manually first. Only the URL code is displayed.
 5. A captive portal page will pop up automatically (or navigate to `http://192.168.4.1/`), allowing you to scan local Wi-Fi networks and save your SSID and password.
 6. Upon saving, credentials persist to NVS and the device reboots to connect to your network.
 7. Wi-Fi status is displayed in real-time in the top-right header of the Settings menu:

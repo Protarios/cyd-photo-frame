@@ -259,7 +259,8 @@ void WifiManager::startAPMode() {
     String apPasswordStr = prefs.getString("ap_pass", "");
     prefs.end();
     
-    if (apPasswordStr.length() >= 8) {
+    _openAP = apPasswordStr.length() < 8;
+    if (!_openAP) {
         WiFi.softAP(apSSID.c_str(), apPasswordStr.c_str());
     } else {
         WiFi.softAP(apSSID.c_str(), nullptr);

@@ -20,6 +20,7 @@ public:
     WifiState getState() const;
     std::string getIPAddress() const;
     std::string getAPSSID() const;
+    bool isOpenAP() const { return _state == WIFI_STATE_AP_MODE && _openAP; }
 
 private:
     void startAPMode();
@@ -38,6 +39,7 @@ private:
     void handleApiConfigGet();
     void handleApiConfigPost();
 
+    bool _openAP = false;
     std::string _ssid;
     std::string _password;
     WifiState _state;

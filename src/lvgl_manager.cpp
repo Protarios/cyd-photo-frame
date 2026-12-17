@@ -1493,6 +1493,31 @@ static void ap_disable_btn_event_cb(lv_event_t * e) {
 }
 #endif
 
+#if !defined(NATIVE_TEST)
+namespace {
+// AP screen is a singleton. Keep copies because callers pass temporary c_str() values.
+struct PortalQr {
+    lv_obj_t *code, *title, *info;
+    char network[33], url[32];
+    bool canJoin, join;
+
+    void render() {
+        // getAPSSID generates only letters, digits and hyphens.
+        char payload[64];
+        if (join) snprintf(payload, sizeof(payload), "WIFI:T:nopass;S:%s;;", network);
+        else snprintf(payload, sizeof(payload), "%s", url);
+        bool ready = lv_qrcode_update(code, payload, strlen(payload)) == LV_RES_OK;
+        lv_label_set_text(title, !ready ? "WiFi setup" :
+                          join ? "Scan to join WiFi" : "Scan to open portal");
+        lv_label_set_text_fmt(info, "%s\n%s\n%s", network, url,
+            !ready ? "Connect manually" : !canJoin ? "Join WiFi first" :
+            join ? "Tap QR for portal" : "Tap QR for WiFi");
+    }
+};
+PortalQr portal;
+}
+#endif
+
 void LVGLManager::showAPModeScreen(const char* apSSID, const char* ipAddress) {
 #if !defined(NATIVE_TEST)
     if (ap_screen != nullptr) return;
@@ -1500,34 +1525,50 @@ void LVGLManager::showAPModeScreen(const char* apSSID, const char* ipAddress) {
     ap_screen = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(ap_screen, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).base), 0);
     
-    // Title label
-    lv_obj_t * lbl_title = lv_label_create(ap_screen);
-    lv_label_set_text(lbl_title, "CYD Photo Frame");
-    lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_20, 0);
-    lv_obj_set_style_text_color(lbl_title, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
-    lv_obj_align(lbl_title, LV_ALIGN_TOP_MID, 0, 15);
+    const bool wide = getWidth() > getHeight();
+    const auto theme = getCatppuccinFlavor(currentThemeFlavor);
+    snprintf(portal.network, sizeof(portal.network), "%s", apSSID);
+    snprintf(portal.url, sizeof(portal.url), "http://%s/", ipAddress);
+    portal.canJoin = wifiManager && wifiManager->isOpenAP();
+    portal.join = portal.canJoin;
 
-    // Status label
-    lv_obj_t * lbl_status = lv_label_create(ap_screen);
-    lv_label_set_text(lbl_status, "Captive Portal Active");
-    lv_obj_set_style_text_color(lbl_status, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).mauve), 0);
-    lv_obj_align(lbl_status, LV_ALIGN_TOP_MID, 0, 50);
+    portal.title = lv_label_create(ap_screen);
+    lv_obj_set_style_text_font(portal.title, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_color(portal.title, get_lv_color(theme.text), 0);
+    lv_obj_align(portal.title, LV_ALIGN_TOP_MID, 0, 3);
 
-    // Info details
-    lv_obj_t * lbl_info = lv_label_create(ap_screen);
-    char infoBuf[256];
-    snprintf(infoBuf, sizeof(infoBuf), 
-             "SSID: %s\nIP: %s\n\nConnect your device to setup WiFi", 
-             apSSID, ipAddress);
-    lv_label_set_text(lbl_info, infoBuf);
-    lv_obj_set_style_text_align(lbl_info, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(lbl_info, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
-    lv_obj_align(lbl_info, LV_ALIGN_TOP_MID, 0, 80);
+    // Keep at least four white modules around both symbols.
+    auto tile = lv_obj_create(ap_screen);
+    lv_obj_remove_style_all(tile);
+    lv_obj_set_size(tile, 156, 156);
+    lv_obj_set_style_bg_color(tile, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(tile, wide ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_MID, wide ? 3 : 0, 29);
+    portal.code = lv_qrcode_create(tile, 116, lv_color_black(), lv_color_white());
+    lv_obj_center(portal.code);
+    lv_obj_clear_flag(portal.code, LV_OBJ_FLAG_CLICKABLE);
+    if (portal.canJoin) {
+        lv_obj_add_event_cb(tile, [](lv_event_t *) {
+            portal.join = !portal.join;
+            portal.render();
+        }, LV_EVENT_CLICKED, nullptr);
+    }
+
+    portal.info = lv_label_create(ap_screen);
+    lv_obj_set_width(portal.info, wide ? getWidth() - 162 : getWidth() - 8);
+    lv_obj_set_style_text_align(portal.info, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(portal.info, get_lv_color(theme.text), 0);
+    lv_obj_set_style_text_line_space(portal.info, 5, 0);
+    portal.render();
+    lv_obj_align(portal.info, wide ? LV_ALIGN_RIGHT_MID : LV_ALIGN_TOP_MID,
+                 wide ? -2 : 0, wide ? -12 : 193);
+
 
     // Disable WiFi Button
     lv_obj_t * btn_disable = lv_btn_create(ap_screen);
-    lv_obj_set_size(btn_disable, 200, 50);
-    lv_obj_align(btn_disable, LV_ALIGN_BOTTOM_MID, 0, -20);
+    lv_obj_set_size(btn_disable, 200, 40);
+    lv_obj_align(btn_disable, LV_ALIGN_BOTTOM_MID, 0, -7);
     lv_obj_set_style_bg_color(btn_disable, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).red), 0);
     lv_obj_add_event_cb(btn_disable, ap_disable_btn_event_cb, LV_EVENT_CLICKED, NULL);
 
