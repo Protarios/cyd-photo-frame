@@ -1,10 +1,172 @@
-# :framed_picture: CYD Photo Frame :pager:
-[![Coveralls](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fcoveralls.io%2Frepos%2Fgithub%2Fnicholaswilde%2Fcyd-photo-frame%2Fbadge.svg%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name()%3D'text'%5D%5Blast()%5D&label=Coveralls&style=for-the-badge&logo=coveralls)](https://coveralls.io/github/nicholaswilde/cyd-photo-frame?branch=main)
-[![task](https://img.shields.io/badge/Task-Enabled-brightgreen?style=for-the-badge&logo=task&logoColor=white)](https://taskfile.dev/#/)
-[![test](https://img.shields.io/github/actions/workflow/status/nicholaswilde/cyd-photo-frame/test.yaml?label=test&style=for-the-badge&branch=main&logo=github-actions)](https://github.com/nicholaswilde/cyd-photo-frame/actions/workflows/test.yaml)
-[![ci](https://img.shields.io/github/actions/workflow/status/nicholaswilde/cyd-photo-frame/ci.yaml?label=ci&style=for-the-badge&logo=github-actions)](https://github.com/nicholaswilde/cyd-photo-frame/actions/workflows/ci.yaml)
+# CYD Photo Frame · cyd2usb-albums
 
-A digital photo frame for the ESP32 Cheap Yellow Device (CYD) 
+## Deutsche Anleitung für den CYD V3 mit zwei USB-Buchsen
+
+Du liest die Anleitung für **cyd2usb-albums**. Dieses Projekt erweitert [nicholaswilde/cyd-photo-frame](https://github.com/nicholaswilde/cyd-photo-frame). Die folgenden drei Versionen verwenden dasselbe SD-Updateformat. Der Branch bestimmt den Funktionsumfang, die PlatformIO-Umgebung bestimmt die Hardware.
+
+| Branch | Wann du ihn brauchst |
+| --- | --- |
+| [cyd2usb](https://github.com/Protarios/cyd-photo-frame/tree/cyd2usb) | Eine gemeinsame Diashow mit Bildern im Hauptverzeichnis |
+| [cyd2usb-albums](https://github.com/Protarios/cyd-photo-frame/tree/cyd2usb-albums) | Zusätzlich datierte Alben, Albumauswahl am Bildschirm und Verwaltung im Browser |
+| [cydusb-gift](https://github.com/Protarios/cyd-photo-frame/tree/cydusb-gift) | Zusätzlich ein zeitlich begrenztes Begrüßungsbild und ein dauerhaftes Startbild |
+
+Alben und Geschenkmodus sind getrennte Erweiterungen. Der Wechsel der Firmware verschiebt keine Fotos. Für einen Wechsel zur Standard- oder Geschenkversion solltest du die gewünschten JPEGs ins Hauptverzeichnis kopieren.
+
+- [Erste Installation mit VS Code und PlatformIO](#erste-installation-mit-vs-code-und-platformio)
+- [Eine Karte mit Bildern und Firmware verschenken](#eine-karte-mit-bildern-und-firmware-verschenken)
+- [WLAN und Startmodus pro Karte steuern](#wlan-und-startmodus-pro-karte-steuern)
+- [Bedienung während der Diashow](#bedienung-während-der-diashow)
+- [PIN und SD-Wartung](#pin-und-sd-wartung)
+- [Startbild und Bildaufbereitung](#startbild-und-bildaufbereitung)
+- [WLAN direkt am Rahmen oder mit dem Smartphone](#wlan-direkt-am-rahmen-oder-mit-dem-smartphone)
+- [Alben auswählen und verwalten](#alben-auswählen-und-verwalten)
+- [Wenn etwas nicht funktioniert](#wenn-etwas-nicht-funktioniert)
+- [English reference](#english-reference)
+
+### Erste Installation mit VS Code und PlatformIO
+
+1. Installiere in VS Code die Erweiterung **PlatformIO IDE**. Wähle auf GitHub den gewünschten Branch und lade ihn über **Code → Download ZIP** herunter. Entpacke die Datei.
+2. Öffne in VS Code den Ordner, in dem `platformio.ini` liegt. Kopiere `config/secrets.h.example` nach `config/secrets.h`, falls die Datei fehlt. Für den Offlinebetrieb brauchst du kein WLAN einzutragen.
+3. Verwende für den hier beschriebenen 2,8-Zoll-CYD V3 mit USB-C und Micro-USB **cyd_28r**. Dieses Profil verwendet ST7789, BGR-Farbreihenfolge, GPIO 21 für die Beleuchtung und den resistiven XPT2046-Touchcontroller über Software-SPI. Das Profil `cyd_28r_inv` verwendet einen anderen Displaytreiber (ILI9341).
+4. Schließe das Board mit einem USB-Datenkabel an. Unter **PlatformIO → Project Tasks → cyd_28r** kompiliert **Build** die Firmware. **Upload** überträgt sie über USB. Schließe vorher einen eventuell offenen seriellen Monitor. **Monitor** zeigt danach das Startprotokoll mit 115200 Baud.
+
+Alternativ funktionieren im PlatformIO-Terminal folgende Befehle. Ersetze `COM3` durch den Port deines Boards.
+
+```sh
+pio run -e cyd_28r
+pio run -e cyd_28r -t upload --upload-port COM3
+pio device monitor --port COM3 -b 115200
+```
+
+### Eine Karte mit Bildern und Firmware verschenken
+
+Formatiere die microSD-Karte als FAT32. Sichere vorhandene Daten vorher. Für eine gewöhnliche Diashow genügen JPEGs im Hauptverzeichnis. Dieses Beispiel zeigt zusätzlich ein Update und einen einmaligen Offline-Start.
+
+```text
+/
+├── update.cyd
+├── offline_once.txt
+├── Berge.jpg
+├── See.jpg
+└── boot/
+    └── boot.jpg
+```
+
+1. Installiere vor dem Verschenken einmal eine Version mit SD-Updater. Bei älteren Geräten geht das über USB oder bei passendem Partitionslayout über die vorhandene Weboberfläche mit `firmware.bin`.
+2. Baue für die nächste Karte den gewünschten Zielbranch mit **demselben Hardwareprofil**. Kopiere `.pio/build/cyd_28r/update.cyd` direkt ins Hauptverzeichnis. Der Web-Updater unter `/update` erwartet dagegen `firmware.bin`. Bootloader und Partitionstabelle gehören nicht auf die Karte.
+3. Schalte den Rahmen aus, wechsle die Karte und schalte ihn ein. Während der Prüfung und des Schreibens muss die Stromversorgung angeschlossen bleiben. Der Fortschrittsbalken zeigt den Schreibvorgang in die zweite Firmwarepartition.
+4. Nach dem Neustart prüft die laufende Firmware die Datei erneut und löscht `update.cyd`, wenn das Paket vollständig und identisch ist. Liegt dieselbe Firmware bereits auf dem Gerät, entfällt der Schreibvorgang. Ein abgelehntes Update bleibt für einen weiteren Versuch liegen.
+5. Die neue Firmware liest die Fotos ein. Für eine Karte mit neuen JPEGs empfehlen sich **Normal** oder **Smart**. Der Ordner `boot` ist optional und gehört nicht zur Diashow.
+
+**Sicherheit.** Der Rahmen verarbeitet Updates vor der PIN-Abfrage. Die SHA-256-Prüfung erkennt Übertragungsfehler. Sie bestätigt nicht, wer die Firmware erstellt hat. Verwende nur vertrauenswürdige Karten. Startet eine formal gültige Firmware nicht mehr, kann eine Wiederherstellung über USB nötig sein.
+
+### WLAN und Startmodus pro Karte steuern
+
+Lege eine leere Textdatei mit dem exakten Namen im Hauptverzeichnis an. Blende unter Windows die Dateinamenerweiterungen ein, damit keine doppelte Endung wie `offline.txt.txt` entsteht.
+
+| Datei | Wirkung |
+| --- | --- |
+| Keine | Die gespeicherten Einstellungen gelten. Ein Firmwareupdate allein deaktiviert WLAN nicht. |
+| `offline.txt` | Bei jedem Start mit dieser Karte bleibt der automatische WLAN-Start aus. Entfernen und neu starten beendet die Vorgabe. |
+| `offline_once.txt` | Gilt für den nächsten Start, auch ohne Update. Nach einem erfolgreichen SD-Update zählt der erste Start der neuen Firmware. Der Rahmen löscht die Datei bei der Startprüfung. |
+
+Beide Dateien erlauben auch bei gespeichertem **Cache**-Modus die Suche nach neuen JPEGs. **Smart** bleibt aktiv, falls ausgewählt. Die Schalter in den Einstellungen zeigen weiterhin deine gespeicherte Wahl. Wenn du etwa die Helligkeit änderst, bleiben WLAN und Startmodus erhalten. Bewusste Änderungen an diesen Einstellungen werden gespeichert.
+
+Sind beide Dateien vorhanden, bleibt `offline.txt` wirksam. Schlägt das Update fehl, bleibt `offline_once.txt` für den nächsten Versuch erhalten. Kann die Karte nicht beschrieben werden, wiederholt sich der Offline-Start. Die Geschenkversion unterdrückt den WLAN-Start zusätzlich, solange `/boot/gift.jpg` vorhanden ist.
+
+**Beispiel für einen Haushalt ohne WLAN.** Verwende `offline.txt`, wenn der Rahmen dauerhaft ohne Netzwerk laufen soll. Mit `offline_once.txt` kann beim zweiten Einschalten wieder das Einrichtungsportal erscheinen, falls WLAN gespeichert und das Netzwerk nicht erreichbar ist.
+
+### Bedienung während der Diashow
+
+| Position | Kurz tippen | Gedrückt halten |
+| --- | --- | --- |
+| Oben links | Heller, manuelle Regelung | 1,5 s für 100 % Helligkeit |
+| Oben Mitte | Dateinamen ein- oder ausblenden | — |
+| Oben rechts | Anzeigezeit um eine Sekunde erhöhen | — |
+| Mitte links | Vorheriges Bild | 1,5 s für die Albumauswahl |
+| Mitte | Pause oder Fortsetzen | Einstellungen öffnen |
+| Mitte rechts | Nächstes Bild | Für spätere Downloads reserviert |
+| Unten links | Dunkler, manuelle Regelung | 1,5 s für Automatik an oder aus |
+| Unten Mitte | Zufallswiedergabe umschalten | — |
+| Unten rechts | Anzeigezeit um eine Sekunde verringern | — |
+
+Die Helligkeit ändert sich sofort. Im Automatikbetrieb übernimmt der Lichtsensor die Regelung. Bei Zonen mit Langdruck wird ein kurzer Tipp beim Loslassen erkannt. Die Anzeigezeit liegt zwischen 2 und 60 Sekunden. Bei aktiver Zufallswiedergabe wählt der Rahmen bereits das erste Foto zufällig. Dasselbe Foto kann dabei erneut erscheinen.
+
+Unter **Settings → Menu hold** wählst du 1,5, 3, 5 oder 10 Sekunden für den Druck in der Mitte. Das gilt auch im Captive Portal. Ein kurzer Tipp auf den QR-Code wechselt dort die Ansicht. Wenn keine Bilder vorhanden sind, öffnet die Schaltfläche **Settings** das Menü direkt.
+
+### PIN und SD-Wartung
+
+- **Set PIN** verlangt zweimal dieselbe vier- bis sechsstellige Zahl. Bestätige jede Eingabe mit **OK**. Führende Nullen zählen. **Del** löscht eine Ziffer, **X** bricht ab. Nach fünf Fehlversuchen gilt eine Sperre von 30 Sekunden.
+- **Change PIN** und **Remove PIN** verwalten den Schutz. Es gibt keine Master-PIN. Die PIN schützt das Gerätemenü und den Zugang zur SD-Wartung. Weboberfläche, MQTT, serielle Schnittstelle und SD-Updates bleiben davon unabhängig.
+- **SD setup (restart)** startet das Wartungsmenü. Speichere vorher deine Änderungen. **Initialize /cache** legt den fehlenden Cache-Ordner an und erhält die Bilder. Eine leere Karte ist zulässig.
+- **Format FAT32… → Erase entire SD** löscht alle Dateien einschließlich Startbildern und Alben. Bei einem Lesefehler formatiert der Rahmen die Karte niemals automatisch. Prüfe zuerst Sitz, Stromversorgung und Dateisystem.
+
+### Startbild und Bildaufbereitung
+
+| Boot mode | Ablauf und Einsatz |
+| --- | --- |
+| **Normal** | Prüft die Bildersammlung vor der Wiedergabe. Bei der Optimierung erscheinen Fortschritt und Bildzähler. Geeignet für neu bestückte Karten. |
+| **Cache** | Verwendet vorbereitete RGB565-Dateien unter `/cache`. Neue JPEGs im Hauptverzeichnis werden in diesem Modus ohne Offline-Datei übergangen. |
+| **Smart** | Nutzt nach Möglichkeit `/cache/smart.idx` für einen schnellen Start. Prüft die Sammlung während der Wiedergabe in kleinen Schritten. Beim ersten Start ist eine Verzeichnissuche nötig. |
+
+**Bypass Image Optimization** überspringt die Vorabkonvertierung und deaktiviert die Hintergrundkonvertierung. Große JPEGs können beim direkten Anzeigen länger brauchen. Für vorbereitete Bilder werden je nach Ausrichtung unterschiedliche Abmessungen verwendet, beispielsweise `320x240` und `240x320`.
+
+In **Cache** und **Smart** kannst du unter **Device Settings → Startup** zwischen **Status**, **Use current photo** und **Boot folder** wählen. Das aktuelle Foto wird über seinen Pfad gespeichert. Ein eigenes Startbild bleibt von der Diashow getrennt.
+
+1. Wähle im Browser unter **Device Settings → Startup → Upload boot image** eine Datei aus. Prüfe die Vorschau und bestätige den Upload. Der Browser bereitet ein JPEG mit höchstens 960 Pixeln an der langen Seite vor.
+2. Wähle **Boot folder**, stelle **Cache** oder **Smart** ein und bestätige **Save Settings & Reboot**.
+3. Alternativ kopierst du `/boot/boot.jpg` direkt auf die Karte. Der Rahmen erzeugt beispielsweise `/boot/boot_320x240.raw` und eine Prüfsumme. Änderungen am Bild oder der Ausrichtung führen zur passenden Neuberechnung. Das Löschen des Diashow-Caches lässt das Startbild bestehen.
+
+Das Startbild erscheint für mindestens 1,2 Sekunden. Fehlt es, erscheint die normale Ladeanzeige. Der gewöhnliche Foto-Upload ist für die Diashow vorgesehen.
+
+### WLAN direkt am Rahmen oder mit dem Smartphone
+
+Entferne vor der automatischen Verbindung eine dauerhafte Offline-Datei und beachte bei der Geschenkversion die Wirkung von `gift.jpg`.
+
+- **Direkt am Display** über **Join WiFi (restart)** in den Einstellungen oder **Join WiFi** im Portal. Speichere andere Änderungen vorher. Der Scanner sucht nach sichtbaren 2,4-GHz-Netzen und versucht es bei Bedarf bis zu dreimal. Wähle die SSID. **1#** öffnet Ziffern und Sonderzeichen, **Show** und **Hide** wechseln zwischen Klartext und verdeckter Eingabe. Tippe auf **Connect** und nach erfolgreicher Verbindung auf **Restart**.
+- **Mit dem Smartphone** über **WiFi → Save & Exit**. Ohne erreichbares gespeichertes Netz erscheint das Einrichtungsportal. Scanne den WLAN-QR-Code und tippe auf ihn, um den Code für die Portaladresse zu sehen. Bei einem geschützten Einrichtungsnetz verbindest du dich zuerst manuell. Falls das Portal nicht automatisch öffnet, rufe im Einrichtungsnetz `http://192.168.4.1/` auf.
+- **Im Heimnetz** zeigt das grüne WLAN-Symbol in den Einstellungen die IP-Adresse. Öffne `http://<IP>/` im Browser. Unter `/upload` kannst du mehrere Fotos auswählen, die Warteschlange prüfen und mit **Upload All** übertragen. Warte auf **Done** und nutze **Restart Device**. Für ein Bootbild verwende den separaten Upload in den Geräteeinstellungen.
+
+### Alben auswählen und verwalten
+
+Halte **Mitte links für 1,5 Sekunden** gedrückt. Scrolle zur gewünschten Sammlung und tippe auf **Play**, um direkt zu wechseln. **Back** kehrt ohne Änderung zur Wiedergabe zurück. Alternativ wählst du **Settings → Slideshow album → Save & Exit**. Fehlt das gespeicherte Album auf einer neuen Karte, verwendet der Rahmen **All photos**.
+
+**All photos** führt die Liste an und umfasst die Bilder im Hauptverzeichnis und in den unterstützten Alben. Darunter erscheinen Alben nach Datum absteigend. Bei gleichem Datum entscheidet der Name. Maßgeblich ist das Datum im Ordnernamen.
+
+```text
+/
+├── Familie.jpg
+└── albums/
+    ├── 2026-12-24 Weihnachten/
+    │   └── Baum.jpg
+    └── 2026-07-12 Sommerurlaub/
+        ├── Strand.jpg
+        └── Meer.jpg
+```
+
+Verwende genau eine Ordnerebene unter `/albums`. Der Name besteht aus einem gültigen Datum im Format `YYYY-MM-DD`, einem Leerzeichen und dem Titel mit maximal 48 Bytes. Umlaute können mehrere Bytes belegen. Die Firmware berücksichtigt die neuesten 48 Alben und je nach freiem Speicher bis zu 1024 Dateien in der Wiedergabeliste. In **Cache** kommen die Bilder des Hauptverzeichnisses aus dem RAW-Cache. Die Alben verwenden weiterhin ihre JPEG-Listen.
+
+**Im Browser**
+
+1. Öffne **Albums → + New album** und vergebe Datum und Titel. Über **Edit** lässt sich beides später ändern.
+2. Wähle das Album und lade mit **Upload photos** neue JPEGs hoch. Für vorhandene Bilder markierst du einzelne Dateien oder **All**, wählst das Ziel unter **Move to…** und bestätigst **Move**. Dadurch werden die Dateien auf der Karte verschoben. Bereits vorhandene gleichnamige Dateien werden nicht überschrieben.
+3. **Delete** entfernt nur leere Alben. Verschiebe zuerst die Fotos, die du behalten möchtest.
+4. Mit **Play & restart** lädst du die Auswahl und die geänderte Sammlung neu.
+
+Für Automatisierungen liefert `GET /api/albums` die verfügbaren Ordner und Dateinamen. Sende beispielsweise `{"album":"2026-07-12 Sommerurlaub"}` an `POST /api/config`. Der leere Wert `{"album":""}` wählt alle Bilder. Über MQTT akzeptiert `command/album` den Ordnernamen oder `All photos`.
+
+### Wenn etwas nicht funktioniert
+
+| Beobachtung | Prüfschritt |
+| --- | --- |
+| Farbiges Rauschen oder Streifen beim Start | Prüfe zuerst Displaycontroller und Hardwareprofil. Die beiden USB-Buchsen allein identifizieren den Controller nicht eindeutig. |
+| Rot und Blau vertauscht, Schwarz und Weiß korrekt | Prüfe die RGB/BGR-Reihenfolge mit einem Testbild. Beim V3-Profil ist BGR bereits eingestellt. |
+| `No Photos` trotz JPEGs | Prüfe Ordner, Dateiendung und Startmodus. Wähle **Normal** für den ersten Durchlauf. Verwende bei Dekodierfehlern ein kleines Baseline-JPEG. |
+| Rahmen bleibt im WLAN-Portal | Tippe auf **Disable WiFi** oder verwende beim nächsten Start eine Offline-Datei. |
+| SD-Update startet nicht | Prüfe die installierte Ausgangsversion, den Namen `/update.cyd`, das Hardwareprofil und das serielle Protokoll. Ein identisches Paket wird nur entfernt. |
+| Einstellungen lassen sich schwer öffnen | Halte die Mitte ruhig für die eingestellte Dauer gedrückt. Die Eckgesten verwenden immer 1,5 Sekunden. |
+
+## English reference
 
 ## Offline firmware updates by microSD
 
@@ -25,7 +187,7 @@ On failure remove the card and check the package and power supply. A firmware th
 ## :hammer_and_wrench: Hardware Requirements
 
 - **ESP32 Cheap Yellow Device (CYD)**:
-  - **CYD 2.8" (Resistive)**: ESP32-2432S028R — 2.8″ 320×240 ILI9341 LCD with XPT2046 resistive touch.
+  - **CYD 2.8" (Resistive)**: ESP32-2432S028R — 2.8″ 320×240 ST7789 LCD (dual-USB V3 profile) with XPT2046 resistive touch.
   - **CYD 3.5" (Capacitive)**: ESP32-3248S035C — 3.5″ 480×320 ST7796 LCD with GT911/CST820 capacitive touch.
 - **Storage**: MicroSD card slot (SDHC up to 32 GB out-of-the-box; SDXC up to 2 TB supported when reformatted to FAT32).
 - Micro-USB / USB-C cable for power and programming.
@@ -101,7 +263,8 @@ The REST API accepts `boot_mode` (Normal, Cache, Smart) and `boot_photo` (Status
 
 ## :floppy_disk: SD Card Configuration
 
-> [!WARNING]
+### Settings and maintenance
+
 **Settings → Menu hold** sets the continuous center press for the slideshow and captive portal. Choose 1.5s (default), 3s, 5s or 10s and tap **Save & Exit**. The Settings button on the empty-card screen still opens with one tap. The web settings offer the same choices. Use `menu_hold_ms` (1500, 3000, 5000 or 10000) via `/api/config` or send `1.5s`, `3s`, `5s` or `10s` to MQTT `command/menu_hold` (state topic `settings/menu_hold`).
 
 **Settings → Set PIN** protects the on-device settings menu. Enter 4–6 digits twice, pressing OK after each entry. Leading zeros count. X cancels and Del removes a digit. Changes take effect immediately. Open Settings again to use Change PIN or Remove PIN. Removal requires the current PIN. Five incorrect attempts trigger a 30-second delay. The SD setup shortcut also requests the PIN. This lock does not secure Wi-Fi, web configuration, MQTT, serial access or the removable card. There is no master PIN. Erasing ESP32 flash also clears saved settings and requires reflashing.
@@ -112,13 +275,15 @@ The REST API accepts `boot_mode` (Normal, Cache, Smart) and `boot_photo` (Status
 - **Format FAT32...** shows a warning. **Cancel** returns without writing. **Erase entire SD** destroys all files and replaces the partition layout. Back up the card first and keep power connected until the result appears.
 - **Restart** returns to the frame. An empty card still allows access to Settings.
 
+### Preparing a card
+
 1. Format your MicroSD card to **FAT32**.
    - **SDHC Cards (up to 32 GB):** Supported out-of-the-box when formatted as FAT32.
    - **SDXC Cards (64 GB, 128 GB, 256 GB+):** Supported on both CYD 2.8" and CYD 3.5", but **must be reformatted to FAT32** (e.g., using `FAT32 Format`, `guiformat`, or `mkfs.fat -F 32`). Standard `exFAT` or `NTFS` formats are **not supported** by the ESP32 `SD` library. Maximum FAT32 volume limit is **2 TB** (max single file size is **4 GB**).
 2. Copy your images to the SD card:
    - **JPEGs (`.jpg`):** Place directly in the root directory (`/`) of the SD card.
    - **Raw RGB565 images (`.raw`):** Must be stored in the `/cache/` folder on the SD card (e.g. `/cache/image_320x240.raw`).
-3. Plug the card into the CYD SD slot. On boot, the ESP32 will auto-detect any new JPEGs, scale them (downscaling larger images and upscaling smaller images) to fit the screen while keeping their aspect ratios, and cache them inside the `/cache/` directory.
+3. Plug the card into the CYD SD slot. In Normal mode with optimization enabled, the ESP32 will auto-detect any new JPEGs, scale them (downscaling larger images and upscaling smaller images) to fit the screen while keeping their aspect ratios, and cache them inside the `/cache/` directory.
 
 > [!WARNING]
 > **On-Device Optimization Speed & Bypass Mode:**
@@ -133,7 +298,7 @@ The REST API accepts `boot_mode` (Normal, Cache, Smart) and `boot_photo` (Status
 
 ## :signal_strength: Wi-Fi Setup & Captive Portal
 
-**On the display:** Tap **Join WiFi** on the portal screen or **Join WiFi (restart)** in Settings, even with WiFi off. Save other edits first. The frame restarts into a dedicated picker. Enter the settings PIN if prompted before restart. Choose a visible 2.4 GHz network, type its password (use **1#** for digits and symbols) and tap **Connect**. Open networks skip password entry. After a successful connection the frame saves the credentials and enables WiFi. Tap **Restart** to resume. **Back** returns to the list and **Cancel** restarts with existing settings.
+**On the display:** Tap **Join WiFi** on the portal screen or **Join WiFi (restart)** in Settings, even with WiFi off. Save other edits first. The frame restarts into a dedicated picker. Enter the settings PIN if prompted before restart. Choose a visible 2.4 GHz network, type its password (use **1#** for digits and symbols) and tap **Connect**. Use **Show** and **Hide** to check the password. Open networks skip password entry. After a successful connection the frame saves the credentials and enables WiFi. Tap **Restart** to resume. **Back** returns to the list and **Cancel** restarts with existing settings.
 
 **Using a phone:**
 
@@ -267,30 +432,9 @@ If the CYD is plugged into your computer via USB:
 
 ## :rocket: Getting Started
 
-### 1. Quick Install (Pre-compiled Binaries)
+### Build this fork from source
 
-**Option A: Web Flasher (Easiest)**
-
-You can easily flash the pre-compiled firmware directly from your browser using the [ESP32 Web Flasher](https://nicholaswilde.io/esp32-web-flasher/). This requires a Web Serial compatible browser (like Chrome or Edge).
-
-**Option B: Terminal Script**
-
-You can flash the device directly from your terminal using the provided flash script. Replace `/dev/ttyUSB0` with your actual serial port. By default, it flashes the `cyd_28r` version, but you can specify the device as the first argument.
-
-```bash
-# Flash the default cyd_28r
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/nicholaswilde/cyd-photo-frame/main/scripts/flash.sh)" _ cyd_28r /dev/ttyUSB0
-
-# Or flash the cyd_35c version
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/nicholaswilde/cyd-photo-frame/main/scripts/flash.sh)" _ cyd_35c /dev/ttyUSB0
-```
-
-> [!WARNING]
-> Running a script directly from the internet with `bash -c "$(curl...)"` is a potential security risk. Always review the script's source code before executing it to ensure it is safe. You can view the script [here](https://github.com/nicholaswilde/cyd-photo-frame/blob/main/scripts/flash.sh).
-
-*(For more detailed flashing instructions, you can reference the [frame-fi flashing guide](https://nicholaswilde.io/frame-fi/flashing-firmware/)).*
-
-### 2. Build from Source
+Select the correct branch in this repository. Open its PlatformIO project and use the build commands below. Upstream web flashers may install a different build without this fork’s display profile or SD updater.
 
 #### Environment Setup (`.env` and `config/secrets.h`)
 
@@ -331,9 +475,9 @@ When MQTT is enabled:
 Select the environment matching your hardware:
 
 ```bash
-# For CYD 2.8" (Resistive Touch, ILI9341)
+# For CYD 2.8" (Resistive Touch, ST7789)
 pio run -e cyd_28r -t upload
-# (Use cyd_28r_inv if your colors are inverted)
+# cyd_28r_inv targets ILI9341 hardware with inverted output.
 
 # For CYD 3.5" (Capacitive Touch, ST7796)
 pio run -e cyd_35c -t upload
@@ -404,22 +548,15 @@ pio test -e native
 
 If you encounter any issues with your screen or the software, please review the solutions below or [create an issue](https://github.com/nicholaswilde/cyd-photo-frame/issues) on GitHub if you are still stuck.
 
-### Inverted Colors
-If the colors on your display appear inverted, this is a common issue with some batches of the CYD TFT screens. You can easily resolve it by:
-- Flashing the pre-compiled `_inv` releases (e.g. `cyd-photo-frame-v0.1.4-cyd_28r_inv.zip` or `cyd-photo-frame-v0.1.4-cyd_35c_inv.zip`).
-- Or, if building from source, using the `cyd_28r_inv` or `cyd_35c_inv` PlatformIO environments. These environments automatically enable the `TFT_INVERSION_ON=1` build flag.
+### Inverted colors and red/blue swap
 
-### RGB / BGR Swap
-If your screen has red and blue colors swapped, it means the display expects a BGR color order instead of RGB. A dedicated release is not currently provided for this variation, but you can fix it by building from source: simply append `-D TFT_RGB_ORDER=TFT_BGR` to your environment's `build_flags` in `platformio.ini`.
+Check the panel controller first. This fork uses ST7789 with TFT_BGR and inversion off for cyd_28r. The cyd_28r_inv environment targets ILI9341 with inversion on. If black and white are correct but red and blue are swapped, check TFT_RGB_ORDER in platformio.ini against a known color chart.
 
 ### Touch Calibration (Resistive Screens)
 The 2.8" version (`cyd_28r`) uses a resistive touch layer which can sometimes be misaligned or mapped to inverted coordinates depending on the batch. If touches are registering in the wrong place, you may need to run a touch calibration sketch to determine the correct offsets for your specific screen.
 
 ### Backlight Pin and Polarity Differences
 If your screen is completely black but the board seems to be running, it might be a backlight pin mapping issue. While most boards use GPIO 21 or 27 for the backlight (`TFT_BL`), some obscure batches might map it differently. Furthermore, some boards require `TFT_BACKLIGHT_ON=LOW` instead of `HIGH`. 
-
-### Different Driver Chips
-Most 2.8" screens use the `ILI9341` driver. However, occasionally manufacturers substitute it with an `ST7789V` driver without changing the board's appearance. This will result in a completely blank or noisy screen until you change the driver flag in your `platformio.ini` from `-D ILI9341_DRIVER=1` to `-D ST7789_DRIVER=1`.
 
 ### SD Card Formatting
 The CYD board can be picky about SD cards. If you encounter a "Failed to initialize SD card" error:
