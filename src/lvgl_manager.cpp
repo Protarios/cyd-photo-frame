@@ -1,3 +1,4 @@
+#include "startup.h"
 #include "lvgl_manager.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -68,7 +69,7 @@ static lv_obj_t* sw_random_ptr = nullptr;
 static lv_obj_t* sw_filename_ptr = nullptr;
 static lv_obj_t* sw_sleep_ptr = nullptr;
 static lv_obj_t* sw_bypass_opt_ptr = nullptr;
-static lv_obj_t* sw_boot_cache_ptr = nullptr;
+
 static lv_obj_t* dd_delay_ptr = nullptr;
 static lv_obj_t* dd_hold_ptr = nullptr;
 static lv_obj_t* dd_theme_ptr = nullptr;
@@ -212,11 +213,6 @@ static void api_switch_event_cb(lv_event_t * e) {
     isApiEnabled = lv_obj_has_state(sw, LV_STATE_CHECKED);
 }
 
-
-static void boot_cache_switch_event_cb(lv_event_t * e) {
-    lv_obj_t * sw = (lv_obj_t *)lv_event_get_target(e);
-    bootFromCache = lv_obj_has_state(sw, LV_STATE_CHECKED);
-}
 
 static void bypass_optimization_switch_event_cb(lv_event_t * e) {
     lv_obj_t * sw = lv_event_get_target(e);
@@ -362,7 +358,7 @@ void LVGLManager::showRebootConfirmDialog() {
     lv_obj_align(lbl_subtitle, LV_ALIGN_TOP_MID, 0, 50);
 
     lv_obj_t * lbl_msg = lv_label_create(reboot_confirm_dialog);
-    lv_label_set_text(lbl_msg, "Settings changed. Photos\nwill be optimized again.");
+    lv_label_set_text(lbl_msg, "Restart to apply\nthese settings?");
     lv_obj_set_style_text_align(lbl_msg, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(lbl_msg, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
     lv_obj_align(lbl_msg, LV_ALIGN_TOP_MID, 0, 80);
@@ -457,10 +453,6 @@ void LVGLManager::handle() {
             if (sw_bypass_opt_ptr) {
                 if (bypassOptimization && !lv_obj_has_state(sw_bypass_opt_ptr, LV_STATE_CHECKED)) lv_obj_add_state(sw_bypass_opt_ptr, LV_STATE_CHECKED);
                 else if (!bypassOptimization && lv_obj_has_state(sw_bypass_opt_ptr, LV_STATE_CHECKED)) lv_obj_clear_state(sw_bypass_opt_ptr, LV_STATE_CHECKED);
-            }
-            if (sw_boot_cache_ptr) {
-                if (bootFromCache && !lv_obj_has_state(sw_boot_cache_ptr, LV_STATE_CHECKED)) lv_obj_add_state(sw_boot_cache_ptr, LV_STATE_CHECKED);
-                else if (!bootFromCache && lv_obj_has_state(sw_boot_cache_ptr, LV_STATE_CHECKED)) lv_obj_clear_state(sw_boot_cache_ptr, LV_STATE_CHECKED);
             }
             if (dd_hold_ptr) {
                 auto i = MenuHold::index(touchHandler.menuHoldMs());
@@ -953,26 +945,30 @@ void LVGLManager::buildSettings() {
     }
     lv_obj_add_event_cb(sw_bypass_opt, bypass_optimization_switch_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     
-    // 6e. Boot from Cache Switch
-    lv_obj_t * row_boot_cache = lv_obj_create(list);
-    lv_obj_clear_flag(row_boot_cache, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(row_boot_cache, LV_PCT(100), 40);
-    lv_obj_set_flex_flow(row_boot_cache, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row_boot_cache, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_bg_color(row_boot_cache, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).mantle), 0);
-    lv_obj_set_style_border_width(row_boot_cache, 0, 0);
-    lv_obj_set_style_pad_all(row_boot_cache, 5, 0);
+    auto bootTitle = lv_label_create(list);
+    lv_label_set_text(bootTitle, "Boot mode");
+    lv_obj_set_style_text_color(bootTitle, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
+    auto mode = lv_dropdown_create(list);
+    lv_obj_set_width(mode, LV_PCT(100));
+    lv_dropdown_set_options(mode, "Normal\nCache\nSmart");
+    lv_dropdown_set_selected(mode, Startup::mode());
+    lv_obj_add_event_cb(mode, [](lv_event_t *e) {
+        Startup::setMode(lv_dropdown_get_selected(lv_event_get_target(e)));
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
 
-    lv_obj_t * lbl_boot_cache = lv_label_create(row_boot_cache);
-    lv_label_set_text(lbl_boot_cache, "Boot from Cache");
-    lv_obj_set_style_text_color(lbl_boot_cache, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
-
-    lv_obj_t * sw_boot_cache = lv_switch_create(row_boot_cache);
-    sw_boot_cache_ptr = sw_boot_cache;
-    if (bootFromCache) {
-        lv_obj_add_state(sw_boot_cache, LV_STATE_CHECKED);
-    }
-    lv_obj_add_event_cb(sw_boot_cache, boot_cache_switch_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    auto imageTitle = lv_label_create(list);
+    lv_label_set_text(imageTitle, "Boot image (Cache / Smart)");
+    lv_obj_set_style_text_color(imageTitle, get_lv_color(getCatppuccinFlavor(currentThemeFlavor).text), 0);
+    auto image = lv_dropdown_create(list);
+    lv_obj_set_width(image, LV_PCT(100));
+    lv_dropdown_set_options(image, "Status\nBoot folder\nUse current photo\nSaved photo");
+    lv_dropdown_set_selected(image, Startup::photo.empty() ? 0 : Startup::photo == "Folder" ? 1 : 3);
+    lv_obj_add_event_cb(image, [](lv_event_t *e) {
+        auto dd = lv_event_get_target(e);
+        int i = lv_dropdown_get_selected(dd);
+        if (i < 3) Startup::choose(i == 0 ? "Status" : i == 1 ? "Folder" : "Current");
+        lv_dropdown_set_selected(dd, Startup::photo.empty() ? 0 : Startup::photo == "Folder" ? 1 : 3);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
 
     // 7. Theme Flavor Dropdown
     lv_obj_t * row_theme = lv_obj_create(list);
@@ -1080,7 +1076,7 @@ void LVGLManager::hideSettings() {
         sw_filename_ptr = nullptr;
         sw_sleep_ptr = nullptr;
         sw_bypass_opt_ptr = nullptr;
-        sw_boot_cache_ptr = nullptr;
+
         dd_delay_ptr = nullptr;
         dd_hold_ptr = nullptr;
         dd_theme_ptr = nullptr;

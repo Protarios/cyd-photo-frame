@@ -1,3 +1,4 @@
+#include "startup.h"
 #include "optimization_progress.h"
 #include "settings_pin.h"
 #include <Arduino.h>
@@ -102,6 +103,8 @@ void emitMqttSettings() {
     mqttManager->publish("settings/show_filename", showFilename ? "ON" : "OFF", true);
     mqttManager->publish("settings/inactivity_sleep", isInactivitySleep ? "ON" : "OFF", true);
     mqttManager->publish("settings/bypass_optimization", bypassOptimization ? "ON" : "OFF", true);
+    mqttManager->publish("settings/boot_mode", Startup::names[Startup::mode()], true);
+    mqttManager->publish("settings/boot_photo", Startup::photoMode(), true);
     mqttManager->publish("settings/boot_from_cache", bootFromCache ? "ON" : "OFF", true);
     mqttManager->publish("settings/api_server_enabled", isApiEnabled ? "ON" : "OFF", true);
     mqttManager->publish("settings/led_light", isLedEnabled ? "ON" : "OFF", true);
@@ -176,14 +179,19 @@ void handleMqttMessage(const String& topic, const String& payload) {
     isApiEnabled = (payload == "ON");
     prefs.putBool("api_srv", isApiEnabled);
     settingsChanged = true;
-  } else if (topic.endsWith("command/boot_from_cache")) {
-    bool oldBootFromCache = bootFromCache;
-    bootFromCache = (payload == "ON");
-    prefs.putBool("boot_cache", bootFromCache);
-    if (oldBootFromCache != bootFromCache) {
-      populateCache();
+  } else if (topic.endsWith("command/boot_mode") || topic.endsWith("command/boot_from_cache")) {
+    int value = topic.endsWith("command/boot_mode") ? Startup::parse(payload.c_str())
+        : payload == "ON" ? Startup::Cache : payload == "OFF" ? Startup::Normal : -1;
+    if (value >= 0 && value != Startup::mode()) {
+      prefs.putBool("smart_boot", value == Startup::Smart);
+      prefs.putBool("boot_cache", value == Startup::Cache);
+      pendingRestart = true;
     }
-    settingsChanged = true;
+  } else if (topic.endsWith("command/boot_photo")) {
+    if (Startup::choose(payload.c_str())) {
+      prefs.putString("boot_photo", Startup::photo.c_str());
+      settingsChanged = true;
+    }
   } else if (topic.endsWith("command/slideshow_interval")) {
     String p = payload;
     p.replace("s", "");
@@ -356,7 +364,14 @@ size_t    g_frameBufferSize = 0;
 bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) {
   // LVGL owns the TFT only during caching. A delayed LVGL flush during
   // direct JPEG playback would overwrite the photo with the blank screen.
-  if (cacheFileActive) {
+  if (cacheFileActive && Startup::converting) {
+    static uint32_t lastInput;
+    if (millis() - lastInput >= 30) {
+      lastInput = millis();
+      if (Startup::interruptible && TouchManager::isTouched()) return false;
+      yield();
+    }
+  } else if (cacheFileActive) {
     if (optimizationCancelled) return false;
     unsigned long now = millis();
     if (now - lastProgressMs >= 120 && batchSize && decodeHeight) {
@@ -794,7 +809,7 @@ bool renderScaledJpg(const char* filename) {
   }
 
   std::string cachePath = getCachePath(filename);
-  if (SD.exists(cachePath.c_str())) {
+  if (strcmp(filename, "/boot/boot.jpg") && SD.exists(cachePath.c_str())) {
     bool cacheValid = false;
     File checkFile = SD.open(cachePath.c_str(), FILE_READ);
     if (checkFile) {
@@ -948,6 +963,8 @@ void saveConfig() {
   prefs.begin("settings", false);
   HardwareLogic::saveSettings(prefs, currentBrightness, isAutoBrightness, slideshowTimer.getInterval(), isRandomMode, showFilename, isInactivitySleep, currentThemeFlavor, currentOrientation, currentLedBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
   prefs.putBool("api_srv", isApiEnabled);
+  prefs.putBool("smart_boot", Startup::smart);
+  prefs.putString("boot_photo", Startup::photo.c_str());
   prefs.putUInt("menu_hold_ms", touchHandler.menuHoldMs());
   prefs.end();
   Serial.println("[System] Settings saved to NVS.");
@@ -961,6 +978,7 @@ void handleRebootConfirm() {
 }
 
 void triggerExitSettings() {
+  bool bootChanged;
   int cachedTheme = 0;
   int cachedOrientation = 1;
   {
@@ -968,10 +986,12 @@ void triggerExitSettings() {
     prefs.begin("settings", false);
     cachedTheme = (int)prefs.getUInt("cached_theme", 0);
     cachedOrientation = (int)prefs.getInt("cached_rot", 1);
+    bootChanged = prefs.getBool("boot_cache", DEFAULT_BOOT_FROM_CACHE) != bootFromCache ||
+                  prefs.getBool("smart_boot", DEFAULT_SMART_BOOT) != Startup::smart;
     prefs.end();
   }
 
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (bootChanged || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
       LVGLManager::showRebootConfirmDialog();
   } else {
       pendingExitSettings = true;
@@ -981,13 +1001,14 @@ void triggerExitSettings() {
 static void applySettings() {
   int cachedTheme = 0;
   int cachedOrientation = 1;
-  bool cachedBootFromCache = DEFAULT_BOOT_FROM_CACHE;
+  bool bootChanged;
   {
     Preferences prefs;
     prefs.begin("settings", false);
     cachedTheme = (int)prefs.getUInt("cached_theme", 0);
     cachedOrientation = (int)prefs.getInt("cached_rot", 1);
-    cachedBootFromCache = prefs.getBool("boot_cache", DEFAULT_BOOT_FROM_CACHE);
+    bootChanged = prefs.getBool("boot_cache", DEFAULT_BOOT_FROM_CACHE) != bootFromCache ||
+                  prefs.getBool("smart_boot", DEFAULT_SMART_BOOT) != Startup::smart;
     prefs.end();
   }
 
@@ -1000,10 +1021,7 @@ static void applySettings() {
     ESP.restart();
   }
   
-  if (bootFromCache != cachedBootFromCache) {
-    Serial.println("[System] Boot from cache setting changed. Repopulating cache...");
-    populateCache();
-  }
+  if (bootChanged) ESP.restart();
 #endif
 
 }
@@ -1188,6 +1206,9 @@ void setup() {
     prefs.begin("settings", false);
     unsigned long loadedDelay = slideshowTimer.getInterval();
     HardwareLogic::loadSettings(prefs, currentBrightness, isAutoBrightness, loadedDelay, isRandomMode, showFilename, isInactivitySleep, currentThemeFlavor, currentOrientation, currentLedBrightness, isLedEnabled, isWifiEnabled, isMqttEnabled, wifiSSID, wifiPassword, bypassOptimization, bootFromCache);
+    Startup::smart = prefs.getBool("smart_boot", DEFAULT_SMART_BOOT);
+    Startup::photo = prefs.getString("boot_photo", DEFAULT_BOOT_PHOTO).c_str();
+    if (Startup::smart) bootFromCache = false;
     isApiEnabled = prefs.getBool("api_srv", DEFAULT_API_SERVER_ENABLED);
     touchHandler.setMenuHoldMs(prefs.getUInt("menu_hold_ms", DEFAULT_MENU_HOLD_MS));
     
@@ -1382,30 +1403,30 @@ void setup() {
   analogWrite(TFT_BL, 0);
 #endif
 
-  if (!bypassOptimization) {
-    // Show calculating screen in darkness first
-    drawCalculating();
-    LVGLManager::handle();
-
-    // Now turn on backlight to reveal the optimization screen cleanly
-#if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, max(64, currentBrightness));
-#endif
-  } else {
-    // Bypass: show a brief loading splash so the user knows the device is booting
-    LVGLManager::showLoadingSlideshowScreen("Loading slideshow...", false);
-#if defined(TFT_BL) && (TFT_BL >= 0)
-    analogWrite(TFT_BL, max(64, currentBrightness));
-#endif
-  }
-
-  // Initialize the TJpg_Decoder
   TJpgDec.setCallback(tft_output);
   TJpgDec.setSwapBytes(true);
+  bool splash = false;
+  if (Startup::mode() != Startup::Normal && !Startup::photo.empty()) {
+    bool banner = showFilename;
+    showFilename = false;
+    if (Startup::photo == "Folder") splash = Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor);
+    else if (Startup::validPhoto(Startup::photo) && SD.exists(Startup::photo.c_str()))
+      splash = renderScaledJpg(Startup::photo.c_str());
+    showFilename = banner;
+  }
+  if (!splash) {
+    if (!bypassOptimization && Startup::mode() == Startup::Normal) drawCalculating();
+    else LVGLManager::showLoadingSlideshowScreen("Loading slideshow...", false);
+  }
+#if defined(TFT_BL) && (TFT_BL >= 0)
+  analogWrite(TFT_BL, max(64, currentBrightness));
+#endif
+  unsigned long splashStart = millis();
 
   // Populate cache
   Serial.printf("[System] Populating file cache from %s...\n", bootFromCache ? "/cache" : "SD root");
-  populateCache();
+  bool restored = Startup::restore();
+  if (!restored) populateCache();
   Serial.printf("[System] File cache populated: %zu image(s) found.\n", fileCache.size());
   if (fileCache.isEmpty()) {
     Serial.println("Error: No images found on SD card.");
@@ -1429,7 +1450,7 @@ void setup() {
     Serial.println("[System] Cleaning up orphaned temp files in /cache...");
   }
 
-  if (themeChanged || !bypassOptimization) {
+  if (!bootFromCache && (themeChanged || (!Startup::smart && !bypassOptimization))) {
     File cacheDir = SD.open("/cache");
     if (cacheDir) {
       File file = cacheDir.openNextFile();
@@ -1469,7 +1490,7 @@ void setup() {
     cachedWifiEnabled = isWifiEnabled; // Sync local variable
   }
 
-  if (!bypassOptimization && !bootFromCache) {
+  if (Startup::mode() == Startup::Normal && !bypassOptimization) {
     // Scan for files that need optimization/caching
     size_t totalImages = fileCache.size();
     std::vector<size_t> filesToCache;
@@ -1646,7 +1667,9 @@ void setup() {
   // Keep the display lit even if the first SD read or JPEG decode stalls.
   optimizationCancelled = false;
   LVGLManager::hideOptimizationScreen();
-  LVGLManager::showLoadingSlideshowScreen("Loading first photo...", false);
+  if (splash) {
+    while (millis() - splashStart < 1200) delay(10);
+  } else LVGLManager::showLoadingSlideshowScreen("Loading first photo...", false);
   LVGLManager::hideLoadingSlideshowScreen();
   // Pick once after optimization. On decode errors, try each remaining file in order.
   if (isRandomMode && fileCache.size() > 1) {
@@ -1658,7 +1681,16 @@ void setup() {
   size_t attempts = 0;
   size_t maxAttempts = fileCache.size();
   while (!success && attempts < maxAttempts) {
-    success = renderScaledJpg(fileCache.getCurrent().c_str());
+    auto first = fileCache.getCurrent();
+    if (restored && !SD.exists(first.c_str())) {
+      // The card may have changed since the saved list was written.
+      restored = false;
+      populateCache();
+      attempts = 0;
+      maxAttempts = fileCache.size();
+      continue;
+    }
+    success = renderScaledJpg(first.c_str());
     if (!success) {
       Serial.printf("[System] First image failed to render. Skipping...\n");
       fileCache.getNext();
@@ -1678,6 +1710,7 @@ void setup() {
   currentBrightness = max(25, currentBrightness);
   transitionPending = false;
   fader.startFade(currentBrightness, currentBrightness, 0);
+  Startup::beginScan();
   Serial.printf("[System] First photo displayed, brightness=%d\n", currentBrightness);
 }
 
@@ -2084,6 +2117,11 @@ void loop() {
 
   if (currentState == STATE_SETTINGS) {
     LVGLManager::handle();
+  }
+
+  if (currentState == STATE_SLIDESHOW && !transitionPending && !touched && !isSleeping) {
+    Startup::tick();
+    if (fileCache.isEmpty()) waitForPhotos(false);
   }
 
   // Update LED state machine every loop tick

@@ -68,3 +68,20 @@ std::string FileCache::getAt(size_t index) const {
     }
     return m_files[index];
 }
+
+size_t FileCache::findPath(const std::string& path) const {
+    for (size_t i = 0; i < size(); ++i) if (m_files[i] == path) return i;
+    return size();
+}
+
+void FileCache::retain(const std::bitset<1024>& seen) {
+    size_t dest = 0, selected = 0;
+    for (size_t i = 0; i < size() && i < seen.size(); ++i) {
+        if (!seen.test(i)) continue;
+        if (i == m_currentIndex) selected = dest;
+        if (dest != i) m_files[dest] = std::move(m_files[i]);
+        ++dest;
+    }
+    m_files.resize(dest);
+    m_currentIndex = selected;
+}
