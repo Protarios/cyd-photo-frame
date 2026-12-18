@@ -1,3 +1,4 @@
+#include "sd_update.h"
 #include "gift.h"
 #include "startup.h"
 #include "optimization_progress.h"
@@ -1301,6 +1302,13 @@ void setup() {
   // Initialize TFT
   tft.begin();
   tft.setRotation(currentOrientation);
+  if (sdSuccess) {
+    SDUpdate::check();
+    if (SD.exists("/offline.txt")) {
+      isWifiEnabled = false;
+      bootFromCache = false;
+    }
+  }
 
   // Initialize Touch Screen
   TouchManager::begin();
@@ -1353,7 +1361,6 @@ void setup() {
   }
 
   if (isWifiEnabled) {
-    // WiFi Manager already initialized at the start of setup()
 
     // If attempting STA connection with credentials, wait briefly to check status
     if (wifiManager->getState() == WIFI_STATE_CONNECTING) {
