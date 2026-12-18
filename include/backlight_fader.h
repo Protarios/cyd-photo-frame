@@ -37,7 +37,7 @@ public:
 
     bool update(unsigned long now, int& currentOut) {
         if (_state == STATE_IDLE) {
-            currentOut = _targetBrightness;
+            // Outside a fade the caller owns the live brightness setting.
             return false;
         }
 

@@ -2034,7 +2034,14 @@ void loop() {
         if (!isPaused) {
           slideshowTimer.reset(now);
         }
+      } else if (zone == TouchZone::LONG_PRESS_MID_RIGHT) {
+        // Reserved for a future server download. Consume without advancing.
+      } else if (zone == TouchZone::LONG_PRESS_TOP_LEFT || zone == TouchZone::LONG_PRESS_BOTTOM_LEFT) {
+        isAutoBrightness = zone == TouchZone::LONG_PRESS_TOP_LEFT;
+        saveConfig();
+        showToastBanner(isAutoBrightness ? "Auto brightness ON" : "Auto brightness OFF", 2000);
       } else if (zone == TouchZone::TOP_LEFT) {
+        isAutoBrightness = false;
         currentBrightness = min(currentBrightness + 25, 255);
         Serial.printf("[Touch] Top-Left tapped - Brightness increased to %d\n", currentBrightness);
         saveConfig();
@@ -2042,6 +2049,7 @@ void loop() {
         snprintf(msgBuf, sizeof(msgBuf), "Brightness: %d%%", (currentBrightness * 100 + 127) / 255);
         showToastBanner(msgBuf, 2000);
       } else if (zone == TouchZone::BOTTOM_LEFT) {
+        isAutoBrightness = false;
         currentBrightness = max(currentBrightness - 25, 25);
         Serial.printf("[Touch] Bottom-Left tapped - Brightness decreased to %d\n", currentBrightness);
         saveConfig();
@@ -2084,7 +2092,7 @@ void loop() {
       }
     }
 
-    if (slideshowTimer.isElapsed(now) && !transitionPending) {
+    if (!touched && zone == TouchZone::NONE && slideshowTimer.isElapsed(now) && !transitionPending) {
       transitionPending = true;
       pendingDirection = DIR_NEXT;
       fader.startFade(currentBrightness, 0, 300);

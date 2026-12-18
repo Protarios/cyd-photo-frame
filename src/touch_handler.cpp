@@ -11,18 +11,31 @@ static int mapRangeClipped(int x, int in_min, int in_max, int out_max) {
     return (int)val;
 }
 
+static TouchZone holdAction(TouchZone zone) {
+    switch (zone) {
+        case TouchZone::TOP_LEFT: return TouchZone::LONG_PRESS_TOP_LEFT;
+        case TouchZone::BOTTOM_LEFT: return TouchZone::LONG_PRESS_BOTTOM_LEFT;
+        case TouchZone::MID_RIGHT: return TouchZone::LONG_PRESS_MID_RIGHT;
+        case TouchZone::MID_CENTER: return TouchZone::LONG_PRESS_MID_CENTER;
+        default: return TouchZone::NONE;
+    }
+}
+
 TouchZone TouchHandler::processTouch(bool isTouched, int rawX, int rawY, unsigned long currentTimeMs) {
+    const auto held = holdAction(m_touchStartZone);
+    const unsigned threshold = m_touchStartZone == TouchZone::MID_CENTER ? m_menuHoldMs : 1500;
+    const bool due = currentTimeMs - m_touchStartTimeMs >= threshold;
     if (!isTouched) {
-        TouchZone returnZone = TouchZone::NONE;
-        if (m_wasTouched && m_touchStartZone == TouchZone::MID_CENTER && !m_longPressTriggered) {
-            returnZone = TouchZone::MID_CENTER;
-        }
+        TouchZone result = TouchZone::NONE;
+        if (m_wasTouched && held != TouchZone::NONE && !m_longPressTriggered)
+            result = due ? held : m_touchStartZone;
         m_wasTouched = false;
         m_touchStartZone = TouchZone::NONE;
         m_longPressTriggered = false;
-        return returnZone;
+        return result;
     }
-    
+    if (m_longPressTriggered) return TouchZone::NONE;
+
     int pixelX = 0;
     int pixelY = 0;
     
@@ -65,18 +78,14 @@ TouchZone TouchHandler::processTouch(bool isTouched, int rawX, int rawY, unsigne
         if (currentZone == TouchZone::MID_CENTER) {
             return TouchZone::MID_CENTER_DOWN;
         }
-        return currentZone;
-    } else {
-        if (currentZone == m_touchStartZone && m_touchStartZone == TouchZone::MID_CENTER) {
-            if (!m_longPressTriggered) {
-                if (currentTimeMs - m_touchStartTimeMs >= m_menuHoldMs) {
-                    m_longPressTriggered = true;
-                    return TouchZone::LONG_PRESS_MID_CENTER;
-                }
-            }
-        }
-        return TouchZone::NONE;
+        // A short tap must wait until release if the zone also supports a hold.
+        return holdAction(currentZone) == TouchZone::NONE ? currentZone : TouchZone::NONE;
     }
+    if (held != TouchZone::NONE && due) {
+        m_longPressTriggered = true;
+        return held;
+    }
+    return TouchZone::NONE;
 }
 
 void TouchHandler::mapCoordinates(int rawX, int rawY, int& pixelX, int& pixelY, bool isCapacitive) {
