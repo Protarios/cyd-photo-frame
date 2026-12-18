@@ -1,3 +1,4 @@
+#include "offline.h"
 #include "sd_update.h"
 #include "gift.h"
 #include "startup.h"
@@ -920,7 +921,7 @@ bool renderScaledJpg(const char* filename) {
 
 void populateCache() {
   fileCache.clear();
-  const char* targetDir = bootFromCache ? "/cache" : "/";
+  const char* targetDir = offlineBoot().cache(bootFromCache) ? "/cache" : "/";
   if (!SD.exists(targetDir)) {
     Serial.printf("Error: Directory %s does not exist!\n", targetDir);
     return;
@@ -936,7 +937,7 @@ void populateCache() {
     if (!file.isDirectory()) {
       const char* path = file.path();
       size_t len = strlen(path);
-      if (bootFromCache) {
+      if (offlineBoot().cache(bootFromCache)) {
         if (len > 4 && strcasecmp(&path[len - 4], ".raw") == 0) {
           if (!fileCache.addFile(path)) {
             Serial.println("[Cache] Full.");
@@ -993,7 +994,7 @@ void triggerExitSettings() {
     prefs.end();
   }
 
-  if (bootChanged || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (bootChanged || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != offlineBoot().wifiPreference) {
       LVGLManager::showRebootConfirmDialog();
   } else {
       pendingExitSettings = true;
@@ -1017,7 +1018,7 @@ static void applySettings() {
   saveConfig();
 
 #if !defined(NATIVE_TEST)
-  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != offlineBoot().wifiPreference) {
     Serial.println("[System] Theme flavor, orientation, or WiFi setting changed. Rebooting...");
     delay(500);
     ESP.restart();
@@ -1303,11 +1304,8 @@ void setup() {
   tft.begin();
   tft.setRotation(currentOrientation);
   if (sdSuccess) {
-    SDUpdate::check();
-    if (SD.exists("/offline.txt")) {
-      isWifiEnabled = false;
-      bootFromCache = false;
-    }
+    if (!offlineBoot().read(SD, SDUpdate::check()))
+      Serial.println("[SD] Cannot remove offline_once.txt, offline mode will repeat");
   }
 
   // Initialize Touch Screen
@@ -1337,8 +1335,9 @@ void setup() {
   Serial.println("SD Card mounted successfully.");
 
   bool giftCard = Gift::prepare();
-  if (giftCard) isWifiEnabled = false;
-  if (!sdSetup && !joinWifi && isWifiEnabled) {
+  offlineBoot().gift = giftCard;
+  offlineBoot().wifiPreference = isWifiEnabled;
+  if (!sdSetup && !joinWifi && offlineBoot().wifi()) {
     wifiManager = new WifiManager(wifiSSID, wifiPassword);
     WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -1360,7 +1359,7 @@ void setup() {
     wifiManager->begin();
   }
 
-  if (isWifiEnabled) {
+  if (wifiManager) {
 
     // If attempting STA connection with credentials, wait briefly to check status
     if (wifiManager->getState() == WIFI_STATE_CONNECTING) {
@@ -1415,6 +1414,8 @@ void setup() {
 
   TJpgDec.setCallback(tft_output);
   TJpgDec.setSwapBytes(true);
+  const int sessionMode = offlineBoot().card && Startup::mode() == Startup::Cache
+      ? Startup::Normal : Startup::mode();
   bool splash = false;
   if (giftCard) {
     bool banner = showFilename;
@@ -1429,10 +1430,10 @@ void setup() {
       if (temporary) Gift::shown();
       delay(temporary ? 5000 : 1200);
       // Restore progress reporting during normal optimization.
-      splash = Startup::mode() != Startup::Normal;
+      splash = sessionMode != Startup::Normal;
     }
   }
-  if (!giftCard && Startup::mode() != Startup::Normal && !Startup::photo.empty()) {
+  if (!giftCard && sessionMode != Startup::Normal && !Startup::photo.empty()) {
     bool banner = showFilename;
     showFilename = false;
     if (Startup::photo == "Folder") splash = Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor);
@@ -1441,7 +1442,7 @@ void setup() {
     showFilename = banner;
   }
   if (!splash) {
-    if (!bypassOptimization && Startup::mode() == Startup::Normal) drawCalculating();
+    if (!bypassOptimization && sessionMode == Startup::Normal) drawCalculating();
     else LVGLManager::showLoadingSlideshowScreen("Loading slideshow...", false);
   }
 #if defined(TFT_BL) && (TFT_BL >= 0)
@@ -1450,7 +1451,7 @@ void setup() {
   unsigned long splashStart = millis();
 
   // Populate cache
-  Serial.printf("[System] Populating file cache from %s...\n", bootFromCache ? "/cache" : "SD root");
+  Serial.printf("[System] Populating file cache from %s...\n", offlineBoot().cache(bootFromCache) ? "/cache" : "SD root");
   bool restored = Startup::restore();
   if (!restored) populateCache();
   Serial.printf("[System] File cache populated: %zu image(s) found.\n", fileCache.size());
@@ -1476,7 +1477,7 @@ void setup() {
     Serial.println("[System] Cleaning up orphaned temp files in /cache...");
   }
 
-  if (!bootFromCache && (themeChanged || (!Startup::smart && !bypassOptimization))) {
+  if (!offlineBoot().cache(bootFromCache) && (themeChanged || (!Startup::smart && !bypassOptimization))) {
     File cacheDir = SD.open("/cache");
     if (cacheDir) {
       File file = cacheDir.openNextFile();
@@ -1516,7 +1517,7 @@ void setup() {
     cachedWifiEnabled = isWifiEnabled; // Sync local variable
   }
 
-  if (Startup::mode() == Startup::Normal && !bypassOptimization) {
+  if (sessionMode == Startup::Normal && !bypassOptimization) {
     // Scan for files that need optimization/caching
     size_t totalImages = fileCache.size();
     std::vector<size_t> filesToCache;

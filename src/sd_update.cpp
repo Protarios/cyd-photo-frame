@@ -93,8 +93,8 @@ static bool install(File &file) {
     return true;
 }
 
-void check() {
-    if (!SD.exists(path)) return;
+bool check() {
+    if (!SD.exists(path)) return true;
 #if defined(TFT_BL) && TFT_BL >= 0
     analogWrite(TFT_BL, 200);
 #endif
@@ -102,6 +102,8 @@ void check() {
     if (!file || file.isDirectory() || !install(file)) {
         status("Update failed - keeping firmware");
         delay(3000);
+        return false;
     }
+    return true;
 }
 }

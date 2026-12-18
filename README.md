@@ -15,6 +15,8 @@ First install an SD-capable build once via USB. Existing devices with the standa
 3. Insert the card with power off. Power on and leave it connected until the frame restarts. The updater checks the target and SHA-256, writes the inactive slot and verifies the app before selecting it. Settings and photos are retained.
 4. After restart the running firmware verifies the complete package again and deletes `/update.cyd` if it matches the running app. An identical package is also removed without reflashing. Failed updates keep the file for retry. If removal fails, delete the file manually before reusing the card on a different version.
 
+Use an empty `/offline_once.txt` for one offline startup. The frame consumes it after checking the update, on the new firmware's first boot if an update was installed. A failed update keeps the marker for retry. A write-protected card repeats offline mode until the marker can be removed. With both files present, `/offline.txt` continues to apply. Neither marker changes the Wi-Fi or cache preferences shown in Settings. Explicit settings edits are still saved. The gift edition also skips automatic Wi-Fi while `/boot/gift.jpg` exists.
+
 On failure remove the card and check the package and power supply. A firmware that passes verification but fails at runtime may require USB recovery. Only use trusted cards. Updates run automatically before the settings PIN and SHA-256 detects corruption but does not authenticate the publisher.
 
 ## Offline gift edition (`cydusb-gift`)
