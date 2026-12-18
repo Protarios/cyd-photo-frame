@@ -138,7 +138,7 @@ Kopiere zwei Baseline-JPEGs in den Ordner `/boot`. Für das Querformat des V3 si
 └── gift.txt
 ```
 
-- **gift.jpg** erscheint während der Geschenkzeit bei jedem Start für fünf Sekunden. Danach beginnt die normale Bildaufbereitung bzw. Wiedergabe. Das Geschenkbild bleibt während der Diashow ausgeblendet.
+- **gift.jpg** erscheint während der Geschenkzeit bei jedem Start für zehn Sekunden. Danach beginnt die normale Bildaufbereitung bzw. Wiedergabe. Das Geschenkbild bleibt während der Diashow ausgeblendet.
 - **boot.jpg** erscheint ab dem ersten Start nach Ablauf für mindestens 1,2 Sekunden. Beide JPEGs haben getrennte RGB565-Caches. Lass beide Dateien auf der Karte, damit der dauerhafte Wechsel auch im normalen Startmodus greift.
 - **gift.txt** ist optional. Trage genau einen Wert als einfachen Text ein. Ohne Datei gelten 72 Betriebsstunden. Bei einem ungültigen Wert wird das Geschenkbild übersprungen.
 
@@ -185,7 +185,7 @@ On failure remove the card and check the package and power supply. A firmware th
 
 Put regular slideshow JPEGs in the root of the FAT32 card. Add two baseline JPEGs in a folder named `boot`, ideally 320×240 in landscape orientation.
 
-- `/boot/gift.jpg` activates offline startup and appears for five seconds on each boot during the gift period.
+- `/boot/gift.jpg` activates offline startup and appears for ten seconds on each boot during the gift period.
 - `/boot/boot.jpg` replaces it for subsequent boots (1.2 seconds). Leave both files on the card. Each has a separate RGB565 cache.
 - Optional `/boot/gift.txt` contains one plain text value. The default is `72h` of powered operation. Use `48h` for two days of runtime, `5x` for five successful gift displays or `1m` for a quick test. Invalid values skip the gift picture.
 

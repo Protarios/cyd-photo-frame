@@ -1428,7 +1428,7 @@ void setup() {
       analogWrite(TFT_BL, max(64, currentBrightness));
 #endif
       if (temporary) Gift::shown();
-      delay(temporary ? 5000 : 1200);
+      delay(temporary ? 10000 : 1200);
       // Restore progress reporting during normal optimization.
       splash = sessionMode != Startup::Normal;
     }
