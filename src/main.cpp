@@ -2069,8 +2069,13 @@ void loop() {
         }
       } else if (zone == TouchZone::LONG_PRESS_MID_RIGHT) {
         // Reserved for a future server download. Consume without advancing.
-      } else if (zone == TouchZone::LONG_PRESS_TOP_LEFT || zone == TouchZone::LONG_PRESS_BOTTOM_LEFT) {
-        isAutoBrightness = zone == TouchZone::LONG_PRESS_TOP_LEFT;
+      } else if (zone == TouchZone::LONG_PRESS_TOP_LEFT) {
+        isAutoBrightness = false;
+        currentBrightness = 255;
+        saveConfig();
+        showToastBanner("Brightness: 100%", 2000);
+      } else if (zone == TouchZone::LONG_PRESS_BOTTOM_LEFT) {
+        isAutoBrightness = !isAutoBrightness;
         saveConfig();
         showToastBanner(isAutoBrightness ? "Auto brightness ON" : "Auto brightness OFF", 2000);
       } else if (zone == TouchZone::TOP_LEFT) {
