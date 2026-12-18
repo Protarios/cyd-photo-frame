@@ -41,10 +41,12 @@ void test_touch_handler_zones(void) {
     TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 1400));
     
     // Middle Right Zone (raw 3500, 2000 maps to pixel X=293, Y=120)
-    TEST_ASSERT_EQUAL(TouchZone::MID_RIGHT, handler.processTouch(true, 3500, 2000, 1800));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 3500, 2000, 1800));
+    TEST_ASSERT_EQUAL(TouchZone::MID_RIGHT, handler.processTouch(false, 0, 0, 1900));
     
     // Top Left Zone (raw 500, 500 maps to pixel X=26, Y=20 - which is top 1/4)
-    TEST_ASSERT_EQUAL(TouchZone::TOP_LEFT, handler.processTouch(true, 500, 500, 2200));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 500, 500, 2200));
+    TEST_ASSERT_EQUAL(TouchZone::TOP_LEFT, handler.processTouch(false, 0, 0, 2300));
     
     // Bottom Center Zone (raw 2000, 3500 maps to pixel X=160, Y=220 - which is bottom 1/4)
     TEST_ASSERT_EQUAL(TouchZone::BOTTOM_CENTER, handler.processTouch(true, 2000, 3500, 2600));
@@ -137,8 +139,25 @@ void test_touch_handler_portrait_resistive_mapping(void) {
     TEST_ASSERT_INT_WITHIN(5, 160, py);
 }
 
+void test_fixed_holds_consume_tap() {
+    TouchHandler h(320, 240);
+    h.setMenuHoldMs(10000);
+    const int xs[] = {500, 500, 3500};
+    const int ys[] = {500, 3500, 2000};
+    const TouchZone actions[] = {TouchZone::LONG_PRESS_TOP_LEFT, TouchZone::LONG_PRESS_BOTTOM_LEFT, TouchZone::LONG_PRESS_MID_RIGHT};
+    for (unsigned i = 0; i < 3; ++i) {
+        unsigned t = 1000 + i * 3000;
+        TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, xs[i], ys[i], t));
+        TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, xs[i], ys[i], t + 1499));
+        TEST_ASSERT_EQUAL(actions[i], h.processTouch(true, xs[i], ys[i], t + 1500));
+        TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, xs[i], ys[i], t + 2000));
+        TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(false, 0, 0, t + 2100));
+    }
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_fixed_holds_consume_tap);
     RUN_TEST(test_touch_handler_mapping_capacitive);
     RUN_TEST(test_touch_handler_mapping_resistive);
     RUN_TEST(test_touch_handler_zones);

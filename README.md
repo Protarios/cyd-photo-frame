@@ -48,8 +48,11 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 | **Middle-Right** | Show **next** photo |
 | **Middle-Center (Tap)** | **Pause / Resume** slideshow |
 | **Middle-Center (Long Press, default 1.5s)** | **Open Settings Menu** |
-| **Top-Left** | Increase backlight brightness |
-| **Bottom-Left** | Decrease backlight brightness |
+| **Top-Left (Tap)** | Increase brightness and switch to manual |
+| **Top-Left (Hold 1.5s)** | Enable automatic brightness |
+| **Bottom-Left (Hold 1.5s)** | Disable automatic brightness |
+| **Middle-Right (Hold 1.5s)** | Reserved for future downloads |
+| **Bottom-Left (Tap)** | Decrease brightness and switch to manual |
 | **Top-Center** | Toggle filename banner display |
 | **Bottom-Center** | Toggle random slideshow mode |
 | **Top-Right** | Increase slideshow interval (+1s) |

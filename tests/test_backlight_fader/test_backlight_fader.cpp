@@ -14,7 +14,7 @@ void test_fader_idle_initially(void) {
     int current = 128;
     bool finished = fader.update(1000, current);
     TEST_ASSERT_FALSE(finished);
-    TEST_ASSERT_EQUAL_INT(0, current); // target is 0 by default
+    TEST_ASSERT_EQUAL_INT(128, current);
 }
 
 void test_fader_interpolation(void) {
@@ -60,6 +60,9 @@ void test_fader_fade_in(void) {
     finished = fader.update(1600, current);
     TEST_ASSERT_TRUE(finished);
     TEST_ASSERT_EQUAL_INT(200, current);
+    current = 75;
+    TEST_ASSERT_FALSE(fader.update(1700, current));
+    TEST_ASSERT_EQUAL_INT(75, current);
 }
 
 int main(int argc, char **argv) {
