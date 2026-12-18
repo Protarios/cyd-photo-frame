@@ -1,5 +1,22 @@
 #include <unity.h>
 #include "touch_handler.h"
+void test_resistive_top_left_never_triggers_delay() {
+    // All these samples map into the top-left brightness zone on the 320x240 CYD.
+    // Include both sides of the old 640x480 controller detection threshold.
+    for (int x = 250; x <= 700; x += 10) {
+        for (int y = 250; y <= 600; y += 10) {
+            TouchHandler h(320, 240);
+            TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, x, y, 1000));
+            TEST_ASSERT_EQUAL(TouchZone::TOP_LEFT, h.processTouch(false, 0, 0, 1100));
+        }
+    }
+    TouchHandler h(320, 240);
+    TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, 400, 400, 1000));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, 410, 500, 1400));
+    TEST_ASSERT_EQUAL(TouchZone::LONG_PRESS_TOP_LEFT, h.processTouch(true, 400, 400, 2500));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(false, 0, 0, 2600));
+    TEST_ASSERT_EQUAL(TouchZone::BOTTOM_RIGHT, h.processTouch(true, 3500, 3500, 3000));
+}
 
 void setUp(void) {
     // set stuff up here
@@ -161,6 +178,7 @@ void test_fixed_holds_consume_tap() {
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_resistive_top_left_never_triggers_delay);
     RUN_TEST(test_fixed_holds_consume_tap);
     RUN_TEST(test_touch_handler_mapping_capacitive);
     RUN_TEST(test_touch_handler_mapping_resistive);
