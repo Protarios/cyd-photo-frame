@@ -13,7 +13,7 @@ First install an SD-capable build once via USB. Existing devices with the standa
 1. Build the desired branch for the same PlatformIO environment, e.g. `pio run -e cyd_28r`. Copy only `.pio/build/cyd_28r/update.cyd` to the root of a FAT32 card. All three editions (standard, albums and gift) can replace one another in either direction.
 2. Add photos as usual. For a gift, add an empty `/offline.txt` to skip automatic Wi-Fi and cache-only startup while the card is inserted.
 3. Insert the card with power off. Power on and leave it connected until the frame restarts. The updater checks the target and SHA-256, writes the inactive slot and verifies the app before selecting it. Settings and photos are retained.
-4. The running image is skipped on subsequent boots. The frame renames the matching package to `installed.cyd` if possible. Remove any remaining `update.cyd` before reusing an old card to avoid installing an older version. To deliberately reinstall an older release, copy its package back as `update.cyd`.
+4. After restart the running firmware verifies the complete package again and deletes `/update.cyd` if it matches the running app. An identical package is also removed without reflashing. Failed updates keep the file for retry. If removal fails, delete the file manually before reusing the card on a different version.
 
 On failure remove the card and check the package and power supply. A firmware that passes verification but fails at runtime may require USB recovery. Only use trusted cards. Updates run automatically before the settings PIN and SHA-256 detects corruption but does not authenticate the publisher.
 
