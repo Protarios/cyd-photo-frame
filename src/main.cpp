@@ -1648,6 +1648,11 @@ void setup() {
   LVGLManager::hideOptimizationScreen();
   LVGLManager::showLoadingSlideshowScreen("Loading first photo...", false);
   LVGLManager::hideLoadingSlideshowScreen();
+  // Pick once after optimization. On decode errors, try each remaining file in order.
+  if (isRandomMode && fileCache.size() > 1) {
+    fileCache.setIndex(random(fileCache.size()));
+    Serial.printf("[System] Random start: %zu/%zu\n", fileCache.getIndex() + 1, fileCache.size());
+  }
   Serial.printf("[System] Rendering first image (bypass=%d, cache=%zu)...\n", bypassOptimization, fileCache.size());
   bool success = false;
   size_t attempts = 0;
