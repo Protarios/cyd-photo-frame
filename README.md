@@ -45,6 +45,7 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 | Zone | Action |
 | --- | --- |
 | **Middle-Left** | Show **previous** photo |
+| **Middle-Left (Hold 1.5s)** | Choose an album with the scrolling selector, then tap Play to switch without rebooting or Back to cancel |
 | **Middle-Right** | Show **next** photo |
 | **Middle-Center (Tap)** | **Pause / Resume** slideshow |
 | **Middle-Center (Long Press, default 1.5s)** | **Open Settings Menu** |

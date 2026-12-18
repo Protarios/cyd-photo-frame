@@ -82,7 +82,7 @@ static lv_obj_t* no_photos_upload_bar = nullptr;
 static lv_obj_t* no_photos_upload_lbl = nullptr;
 
 static void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
-    if (currentState != STATE_SETTINGS &&
+    if (currentState != STATE_SETTINGS && currentState != STATE_ALBUMS &&
     ap_screen == nullptr &&
     !LVGLManager::isOnNoPhotosScreen()) {
         data->state = LV_INDEV_STATE_REL;

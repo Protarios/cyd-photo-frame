@@ -51,6 +51,8 @@ bool exists(const std::string &id);
 void invalidate(const std::string &path);
 bool select(const std::string &id);
 void populate();
+void openPicker();
+bool pickerFinished();
 std::string cachePath(const std::string &path, int width, int height);
 #endif
 }

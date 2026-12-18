@@ -3,6 +3,7 @@
 
 enum AppState {
   STATE_SLIDESHOW,
+  STATE_ALBUMS,
   STATE_SETTINGS
 };
 

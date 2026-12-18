@@ -15,6 +15,7 @@ static TouchZone holdAction(TouchZone zone) {
     switch (zone) {
         case TouchZone::TOP_LEFT: return TouchZone::LONG_PRESS_TOP_LEFT;
         case TouchZone::BOTTOM_LEFT: return TouchZone::LONG_PRESS_BOTTOM_LEFT;
+        case TouchZone::MID_LEFT: return TouchZone::LONG_PRESS_MID_LEFT;
         case TouchZone::MID_RIGHT: return TouchZone::LONG_PRESS_MID_RIGHT;
         case TouchZone::MID_CENTER: return TouchZone::LONG_PRESS_MID_CENTER;
         default: return TouchZone::NONE;

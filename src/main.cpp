@@ -832,7 +832,7 @@ void showToastBanner(const char* message, unsigned long durationMs = 2000) {
 }
 
 void photoUploaded(size_t bytes) {
-  if (currentState == STATE_SETTINGS) return;
+  if (currentState != STATE_SLIDESHOW) return;
   lastTouchTimeMs = millis();
   isSleeping = false;
 #if defined(TFT_BL) && (TFT_BL >= 0)
@@ -1842,6 +1842,35 @@ void loop() {
     exitSettings();
   }
 
+  if (currentState == STATE_ALBUMS) {
+    if (!Albums::pickerFinished()) {
+      delay(10);
+      return;
+    }
+    const char *notice = nullptr;
+    if (Albums::selected != Albums::active) {
+      auto oldAlbum = Albums::active;
+      auto oldIndex = fileCache.getIndex();
+      Albums::active = Albums::selected;
+      populateCache();
+      if (fileCache.isEmpty() || !Albums::select(Albums::active)) {
+        notice = fileCache.isEmpty() ? "No photos in album" : "Cannot save album";
+        Albums::active = Albums::selected = oldAlbum;
+        populateCache();
+        fileCache.setIndex(oldIndex);
+      } else {
+        emitMqttSettings();
+      }
+    }
+    currentState = STATE_SLIDESHOW;
+    if (fileCache.isEmpty()) waitForPhotos(false);
+    if (!renderScaledJpg(fileCache.getCurrent().c_str())) showNextImage();
+    if (notice) showToastBanner(notice);
+    lastTouchTimeMs = millis();
+    slideshowTimer.reset(lastTouchTimeMs);
+    return;
+  }
+
   // Handle AP Mode configuration screen display
   static bool apScreenShown = false;
   if (wifiManager != nullptr && wifiManager->getState() == WIFI_STATE_AP_MODE && currentState != STATE_SETTINGS) {
@@ -2004,6 +2033,12 @@ void loop() {
         slideshowTimer.setPaused(true);
         tft.fillScreen(CTP_BASE);
         LVGLManager::showSettings();
+      } else if (zone == TouchZone::LONG_PRESS_MID_LEFT) {
+        touchHandler.processTouch(false, 0, 0, now);
+        toastActive = false;
+        currentState = STATE_ALBUMS;
+        Albums::openPicker();
+        return;
       } else if (zone == TouchZone::MID_LEFT) {
         Serial.println("[Touch] Mid-Left tapped - Previous Image");
         if (!transitionPending) {

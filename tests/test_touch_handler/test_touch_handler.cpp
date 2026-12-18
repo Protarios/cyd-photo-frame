@@ -32,11 +32,12 @@ void test_touch_handler_zones(void) {
     TouchHandler handler(320, 240);
     
     // Middle Left Zone (raw 500, 2000 maps to pixel X=26, Y=120)
-    TEST_ASSERT_EQUAL(TouchZone::MID_LEFT, handler.processTouch(true, 500, 2000, 1000));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 500, 2000, 1000));
+    TEST_ASSERT_EQUAL(TouchZone::MID_LEFT, handler.processTouch(false, 0, 0, 1100));
     
     // Middle Center Zone (raw 2000, 2000 maps to pixel X=160, Y=120)
-    // Debounce should prevent trigger at same time
-    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 2000, 2000, 1000));
+    // Debounce ignores another touch shortly after release
+    TEST_ASSERT_EQUAL(TouchZone::NONE, handler.processTouch(true, 2000, 2000, 1150));
     // After debounce interval
     TEST_ASSERT_EQUAL(TouchZone::MID_CENTER_DOWN, handler.processTouch(true, 2000, 2000, 1400));
     
@@ -142,11 +143,14 @@ void test_touch_handler_portrait_resistive_mapping(void) {
 void test_fixed_holds_consume_tap() {
     TouchHandler h(320, 240);
     h.setMenuHoldMs(10000);
+    TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, 500, 2000, 400));
+    TEST_ASSERT_EQUAL(TouchZone::LONG_PRESS_MID_LEFT, h.processTouch(true, 500, 2000, 1900));
+    TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(false, 0, 0, 1950));
     const int xs[] = {500, 500, 3500};
     const int ys[] = {500, 3500, 2000};
     const TouchZone actions[] = {TouchZone::LONG_PRESS_TOP_LEFT, TouchZone::LONG_PRESS_BOTTOM_LEFT, TouchZone::LONG_PRESS_MID_RIGHT};
     for (unsigned i = 0; i < 3; ++i) {
-        unsigned t = 1000 + i * 3000;
+        unsigned t = 3000 + i * 3000;
         TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, xs[i], ys[i], t));
         TEST_ASSERT_EQUAL(TouchZone::NONE, h.processTouch(true, xs[i], ys[i], t + 1499));
         TEST_ASSERT_EQUAL(actions[i], h.processTouch(true, xs[i], ys[i], t + 1500));
