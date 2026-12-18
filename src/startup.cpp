@@ -34,8 +34,8 @@ bool choose(const std::string &value) {
 
 static const char *jpg = "/boot/boot.jpg";
 static const char *backup = "/boot/boot.bak";
-static std::string folderRaw(int width, int height) {
-    return "/boot/boot_" + std::to_string(width) + "x" + std::to_string(height) + ".raw";
+static std::string folderRaw(int width, int height, bool gift = false) {
+    return (gift ? "/boot/gift_" : "/boot/boot_") + std::to_string(width) + "x" + std::to_string(height) + ".raw";
 }
 
 static String imageKey(const char *path, int theme) {
@@ -86,24 +86,25 @@ bool install(const char *path, int width, int height) {
     return true;
 }
 
-bool showFolder(int width, int height, int theme) {
-    auto raw = folderRaw(width, height);
+bool showFolder(int width, int height, int theme, bool gift) {
+    const char *source = gift ? "/boot/gift.jpg" : jpg;
+    auto raw = folderRaw(width, height, gift);
     auto sig = raw + ".sig";
     if (!SD.exists("/boot")) SD.mkdir("/boot");
-    if (!SD.exists(jpg) && SD.exists(backup)) SD.rename(backup, jpg);
+    if (!gift && !SD.exists(jpg) && SD.exists(backup)) SD.rename(backup, jpg);
     bool valid = false;
     if (SD.exists(raw.c_str())) {
         File f = SD.open(raw.c_str());
         valid = f && f.size() == size_t(width * height * 2);
     }
-    if (!SD.exists(jpg)) return valid && renderRawImage(raw.c_str());
-    String key = imageKey(jpg, theme);
+    if (!SD.exists(source)) return !gift && valid && renderRawImage(raw.c_str());
+    String key = imageKey(source, theme);
     if (!key.length()) return false;
     if (valid && SD.exists(sig.c_str())) {
         File f = SD.open(sig.c_str());
         if (f && f.size() == key.length() && f.readString() == key && renderRawImage(raw.c_str())) return true;
     }
-    if (!convert(jpg, raw)) return renderScaledJpg(jpg);
+    if (!convert(source, raw)) return renderScaledJpg(source);
     saveKey(raw, key);
     return renderRawImage(raw.c_str());
 }

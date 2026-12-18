@@ -6,6 +6,20 @@
 
 A digital photo frame for the ESP32 Cheap Yellow Device (CYD) 
 
+## Offline gift edition (`cydusb-gift`)
+
+Put regular slideshow JPEGs in the root of the FAT32 card. Add two baseline JPEGs in a folder named `boot`, ideally 320×240 in landscape orientation.
+
+- `/boot/gift.jpg` activates offline startup and appears for five seconds on each boot during the gift period.
+- `/boot/boot.jpg` replaces it for subsequent boots (1.2 seconds). Leave both files on the card. Each has a separate RGB565 cache.
+- Optional `/boot/gift.txt` contains one plain text value. The default is `72h` of powered operation. Use `48h` for two days of runtime, `5x` for five successful gift displays or `1m` for a quick test. Invalid values skip the gift picture.
+
+For a test, use `1m`, leave the frame on for 75 seconds after the greeting, then restart. Verify the permanent picture. Power off and remove only `gift.txt` to use the independent 72-hour counter. The ESP32 stores progress in NVS per duration or start count. Reusing the same duration resumes its counter even if you replace the JPEG or SD card. Erasing NVS clears all counters and settings.
+
+Time starts when the greeting is displayed. The frame saves whole minutes, so the last partial minute can be lost when power is disconnected. Unpowered time cannot be measured. The slideshow continues normally at expiry. The next boot uses the permanent image.
+
+While `gift.jpg` is present the frame skips automatic Wi-Fi startup and overrides the configured boot photo in every startup mode. Remove it to restore regular startup and use the web portal. Keep Normal or Smart mode for unprocessed slideshow JPEGs.
+
 > [!WARNING]
 > This project is currently in a `v0.X.X` development stage. Features and configurations are subject to change, and breaking changes may be introduced at any time.
 

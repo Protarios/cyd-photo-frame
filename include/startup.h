@@ -33,7 +33,7 @@ void beginScan();
 void tick();
 extern bool converting, interruptible;
 bool install(const char *path, int width, int height);
-bool showFolder(int width, int height, int theme);
+bool showFolder(int width, int height, int theme, bool gift = false);
 inline const char *photoMode() {
     return photo.empty() ? "Status" : photo == "Folder" ? "Folder" : "Current";
 }

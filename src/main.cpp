@@ -1,3 +1,4 @@
+#include "gift.h"
 #include "startup.h"
 #include "optimization_progress.h"
 #include "settings_pin.h"
@@ -809,7 +810,7 @@ bool renderScaledJpg(const char* filename) {
   }
 
   std::string cachePath = getCachePath(filename);
-  if (strcmp(filename, "/boot/boot.jpg") && SD.exists(cachePath.c_str())) {
+  if (strncmp(filename, "/boot/", 6) && SD.exists(cachePath.c_str())) {
     bool cacheValid = false;
     File checkFile = SD.open(cachePath.c_str(), FILE_READ);
     if (checkFile) {
@@ -1181,6 +1182,7 @@ static void waitForPhotos(bool failed) {
     led.setState(LedManager::STATE_ERROR);
     LVGLManager::showNoPhotosWarning(failed);
     while (true) {
+      Gift::tick();
       LVGLManager::handle();
       // The switch edits a pending preference. Only a running manager can be polled.
       if (wifiManager) wifiManager->update();
@@ -1234,29 +1236,6 @@ void setup() {
   sdSetup = takeSdSetupRequest();
   joinWifi = WifiPicker::requested();
 #endif
-  // Initialize and begin WiFi Manager if enabled (so Improv starts immediately)
-  if (!sdSetup && !joinWifi && isWifiEnabled) {
-    wifiManager = new WifiManager(wifiSSID, wifiPassword);
-    WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-
-    Preferences prefs;
-    prefs.begin("settings", true);
-    String mqttServer = prefs.getString("mqtt_server", "");
-    int mqttPort = prefs.getInt("mqtt_port", 1883);
-    String mqttUser = prefs.getString("mqtt_user", "");
-    String mqttPassword = prefs.getString("mqtt_pass", "");
-    String mqttBaseTopic = prefs.getString("mqtt_topic", DEFAULT_MQTT_BASE_TOPIC);
-    prefs.end();
-
-    if (mqttServer.length() > 0) {
-      mqttManager = new MqttManager(mqttServer, mqttPort, mqttUser, mqttPassword, mqttBaseTopic);
-      mqttManager->onMessage(handleMqttMessage);
-      mqttManager->begin();
-    }
-    wifiManager->begin();
-  }
-
   auto waitWithWifi = [](unsigned long ms) {
     unsigned long start = millis();
     while (millis() - start < ms) {
@@ -1349,6 +1328,30 @@ void setup() {
   }
   Serial.println("SD Card mounted successfully.");
 
+  bool giftCard = Gift::prepare();
+  if (giftCard) isWifiEnabled = false;
+  if (!sdSetup && !joinWifi && isWifiEnabled) {
+    wifiManager = new WifiManager(wifiSSID, wifiPassword);
+    WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+
+    Preferences prefs;
+    prefs.begin("settings", true);
+    String mqttServer = prefs.getString("mqtt_server", "");
+    int mqttPort = prefs.getInt("mqtt_port", 1883);
+    String mqttUser = prefs.getString("mqtt_user", "");
+    String mqttPassword = prefs.getString("mqtt_pass", "");
+    String mqttBaseTopic = prefs.getString("mqtt_topic", DEFAULT_MQTT_BASE_TOPIC);
+    prefs.end();
+
+    if (mqttServer.length() > 0) {
+      mqttManager = new MqttManager(mqttServer, mqttPort, mqttUser, mqttPassword, mqttBaseTopic);
+      mqttManager->onMessage(handleMqttMessage);
+      mqttManager->begin();
+    }
+    wifiManager->begin();
+  }
+
   if (isWifiEnabled) {
     // WiFi Manager already initialized at the start of setup()
 
@@ -1406,7 +1409,23 @@ void setup() {
   TJpgDec.setCallback(tft_output);
   TJpgDec.setSwapBytes(true);
   bool splash = false;
-  if (Startup::mode() != Startup::Normal && !Startup::photo.empty()) {
+  if (giftCard) {
+    bool banner = showFilename;
+    showFilename = false;
+    bool temporary = Gift::active() && Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor, true);
+    splash = temporary || Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor);
+    showFilename = banner;
+    if (splash) {
+#if defined(TFT_BL) && (TFT_BL >= 0)
+      analogWrite(TFT_BL, max(64, currentBrightness));
+#endif
+      if (temporary) Gift::shown();
+      delay(temporary ? 5000 : 1200);
+      // Restore progress reporting during normal optimization.
+      splash = Startup::mode() != Startup::Normal;
+    }
+  }
+  if (!giftCard && Startup::mode() != Startup::Normal && !Startup::photo.empty()) {
     bool banner = showFilename;
     showFilename = false;
     if (Startup::photo == "Folder") splash = Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor);
@@ -1503,6 +1522,7 @@ void setup() {
                   totalImages, tft.width(), tft.height(), expectedCacheBytes);
 
     for (size_t i = 0; i < totalImages; i++) {
+        Gift::tick();
       std::string originalPath = fileCache.getAt(i);
       std::string cachePath = getCachePath(originalPath);
 
@@ -1587,6 +1607,7 @@ void setup() {
       bool cancelled = false;
       unsigned long lastOptTouchCheckMs = 0;
       for (size_t i = 0; i < filesToCache.size(); i++) {
+        Gift::tick();
         size_t fileIdx = filesToCache[i];
         std::string originalPath = fileCache.getAt(fileIdx);
         std::string cachePath = getCachePath(originalPath);
@@ -1668,7 +1689,7 @@ void setup() {
   optimizationCancelled = false;
   LVGLManager::hideOptimizationScreen();
   if (splash) {
-    while (millis() - splashStart < 1200) delay(10);
+    while (!giftCard && millis() - splashStart < 1200) delay(10);
   } else LVGLManager::showLoadingSlideshowScreen("Loading first photo...", false);
   LVGLManager::hideLoadingSlideshowScreen();
   // Pick once after optimization. On decode errors, try each remaining file in order.
@@ -1801,6 +1822,7 @@ void publishDiagnostics() {
 }
 
 void loop() {
+  Gift::tick();
   publishDiagnostics();
 
   if (wifiManager != nullptr) {
