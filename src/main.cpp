@@ -1,3 +1,4 @@
+#include "offline.h"
 #include "sd_update.h"
 #include "albums.h"
 #include "startup.h"
@@ -954,7 +955,7 @@ void triggerExitSettings() {
     prefs.end();
   }
 
-  if (bootChanged || Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (bootChanged || Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != offlineBoot().wifiPreference) {
       LVGLManager::showRebootConfirmDialog();
   } else {
       pendingExitSettings = true;
@@ -982,7 +983,7 @@ static void applySettings() {
   }
 
 #if !defined(NATIVE_TEST)
-  if (Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != (wifiManager != nullptr)) {
+  if (Albums::active != Albums::selected || currentThemeFlavor != cachedTheme || currentOrientation != cachedOrientation || isWifiEnabled != offlineBoot().wifiPreference) {
     Serial.println("[System] Album, theme, orientation, or WiFi setting changed. Rebooting...");
     delay(500);
     ESP.restart();
@@ -1267,11 +1268,8 @@ void setup() {
   tft.begin();
   tft.setRotation(currentOrientation);
   if (sdSuccess) {
-    SDUpdate::check();
-    if (SD.exists("/offline.txt")) {
-      isWifiEnabled = false;
-      bootFromCache = false;
-    }
+    if (!offlineBoot().read(SD, SDUpdate::check()))
+      Serial.println("[SD] Cannot remove offline_once.txt, offline mode will repeat");
   }
 
   // Initialize Touch Screen
@@ -1301,7 +1299,8 @@ void setup() {
   Serial.println("SD Card mounted successfully.");
   Albums::load();
 
-  if (!sdSetup && !joinWifi && isWifiEnabled) {
+  offlineBoot().wifiPreference = isWifiEnabled;
+  if (!sdSetup && !joinWifi && offlineBoot().wifi()) {
     wifiManager = new WifiManager(wifiSSID, wifiPassword);
     WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -1323,7 +1322,7 @@ void setup() {
     wifiManager->begin();
   }
 
-  if (isWifiEnabled) {
+  if (wifiManager) {
 
     // If attempting STA connection with credentials, wait briefly to check status
     if (wifiManager->getState() == WIFI_STATE_CONNECTING) {
@@ -1378,8 +1377,10 @@ void setup() {
 
   TJpgDec.setCallback(tft_output);
   TJpgDec.setSwapBytes(true);
+  const int sessionMode = offlineBoot().card && Startup::mode() == Startup::Cache
+      ? Startup::Normal : Startup::mode();
   bool splash = false;
-  if (Startup::mode() != Startup::Normal && !Startup::photo.empty()) {
+  if (sessionMode != Startup::Normal && !Startup::photo.empty()) {
     bool banner = showFilename;
     showFilename = false;
     if (Startup::photo == "Folder") splash = Startup::showFolder(tft.width(), tft.height(), currentThemeFlavor);
@@ -1388,7 +1389,7 @@ void setup() {
     showFilename = banner;
   }
   if (!splash) {
-    if (!bypassOptimization && Startup::mode() == Startup::Normal) drawCalculating();
+    if (!bypassOptimization && sessionMode == Startup::Normal) drawCalculating();
     else LVGLManager::showLoadingSlideshowScreen("Loading slideshow...", false);
   }
 #if defined(TFT_BL) && (TFT_BL >= 0)
@@ -1397,7 +1398,7 @@ void setup() {
   unsigned long splashStart = millis();
 
   // Populate cache
-  Serial.printf("[System] Populating file cache from %s...\n", bootFromCache ? "/cache" : "SD root");
+  Serial.printf("[System] Populating file cache from %s...\n", offlineBoot().cache(bootFromCache) ? "/cache" : "SD root");
   bool restored = Startup::restore();
   if (!restored) populateCache();
   Serial.printf("[System] File cache populated: %zu image(s) found.\n", fileCache.size());
@@ -1423,7 +1424,7 @@ void setup() {
     Serial.println("[System] Cleaning up orphaned temp files in /cache...");
   }
 
-  if (!bootFromCache && (themeChanged || (!Startup::smart && !bypassOptimization))) {
+  if (!offlineBoot().cache(bootFromCache) && (themeChanged || (!Startup::smart && !bypassOptimization))) {
     File cacheDir = SD.open("/cache");
     if (cacheDir) {
       File file = cacheDir.openNextFile();
@@ -1463,7 +1464,7 @@ void setup() {
     cachedWifiEnabled = isWifiEnabled; // Sync local variable
   }
 
-  if (Startup::mode() == Startup::Normal && !bypassOptimization) {
+  if (sessionMode == Startup::Normal && !bypassOptimization) {
     // Scan for files that need optimization/caching
     size_t totalImages = fileCache.size();
     std::vector<size_t> filesToCache;

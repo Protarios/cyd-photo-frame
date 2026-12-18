@@ -1,3 +1,4 @@
+#include "offline.h"
 #ifndef NATIVE_TEST
 #include "albums.h"
 #include "config/config.h"
@@ -95,7 +96,8 @@ void populate() {
         scan(directory(active), false);
         return;
     }
-    if (!scan(bootFromCache ? "/cache" : "/", bootFromCache)) return;
+    bool cache = offlineBoot().cache(bootFromCache);
+    if (!scan(cache ? "/cache" : "/", cache)) return;
     for (const auto &id : list()) if (!scan(directory(id), false)) break;
 }
 
