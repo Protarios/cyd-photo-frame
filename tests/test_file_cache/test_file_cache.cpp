@@ -1,5 +1,37 @@
+#include "startup.h"
 #include <unity.h>
 #include "file_cache.h"
+void test_startup_options() {
+    TEST_ASSERT_EQUAL(Startup::Normal, Startup::parse("Normal"));
+    TEST_ASSERT_EQUAL(Startup::Smart, Startup::parse("Smart"));
+    TEST_ASSERT_EQUAL(Startup::Cache, Startup::parse("Cache"));
+    TEST_ASSERT_EQUAL(-1, Startup::parse(nullptr));
+    TEST_ASSERT_EQUAL(-1, Startup::parse("other"));
+    TEST_ASSERT_TRUE(Startup::validPhoto("/photo.JPG"));
+    TEST_ASSERT_TRUE(Startup::validPhoto("/cache/test_320x240.raw"));
+    TEST_ASSERT_FALSE(Startup::validPhoto("/cache/test_320x240.raw", false));
+    TEST_ASSERT_FALSE(Startup::validPhoto("/boot/boot.jpg"));
+    TEST_ASSERT_FALSE(Startup::validPhoto("/albums/../boot/boot.jpg"));
+}
+
+void test_smart_refresh() {
+    FileCache photos;
+    photos.addFile("/removed.jpg");
+    photos.addFile("/keep.jpg");
+    photos.setIndex(1);
+    TEST_ASSERT_EQUAL(photos.size(), photos.findPath("/new.jpg"));
+    photos.addFile("/new.jpg");
+    std::bitset<1024> seen;
+    seen.set(photos.findPath("/new.jpg"));
+    seen.set(photos.findPath("/keep.jpg"));
+    photos.retain(seen);
+    TEST_ASSERT_EQUAL(2, photos.size());
+    TEST_ASSERT_EQUAL_STRING("/keep.jpg", photos.getCurrent().c_str());
+    TEST_ASSERT_EQUAL_STRING("/new.jpg", photos.getNext().c_str());
+    photos.retain({});
+    TEST_ASSERT_TRUE(photos.isEmpty());
+    TEST_ASSERT_EQUAL(0, photos.getIndex());
+}
 
 void setUp(void) {
     // set stuff up here
@@ -65,6 +97,8 @@ void test_file_cache_get_at(void) {
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_startup_options);
+    RUN_TEST(test_smart_refresh);
     RUN_TEST(test_file_cache_empty);
     RUN_TEST(test_file_cache_add_and_navigate);
     RUN_TEST(test_file_cache_clear);

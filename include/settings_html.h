@@ -110,10 +110,26 @@ fetch("/api/albums").then(r=>r.json()).then(items=>{
     <label for='bypass_opt' title='Load images directly without resizing optimization'>Bypass Image Optimization</label>
 </div>
 
-<div class='checkbox-group'>
-    <input type='checkbox' id='boot_cache' name='boot_cache' value='1' %BOOT_CACHE%>
-    <label for='boot_cache' title='Show cached boot image immediately on power up'>Boot from Cache</label>
+<div class='section-title'>Startup</div>
+<label for="boot_mode">Boot mode</label>
+<select id="boot_mode" name="boot_mode">
+<option %MODE_0%>Normal</option><option %MODE_1%>Cache</option><option %MODE_2%>Smart</option>
+</select>
+<label for="boot_photo">Boot image (Cache / Smart)</label>
+<select id="boot_photo" name="boot_photo">
+<option value="Status" %PHOTO_STATUS%>Status screen</option>
+<option value="Folder" %PHOTO_FOLDER%>Boot folder</option>
+<option value="Current">Use current slideshow photo</option>
+<option value="Keep" %PHOTO_KEEP%>Keep saved photo</option>
+</select>
+<div style="padding:14px;background:#11111b;border-radius:10px;margin-bottom:16px">
+<label for="bootFile">Upload boot image</label>
+<input id="bootFile" type="file" accept="image/jpeg,.jpg,.jpeg" style="max-width:100%">
+<img hidden id="bootPreview" alt="Boot folder preview" style="max-height:160px;max-width:100%;margin-top:12px">
+<button type="button" id="bootUpload" disabled>Upload boot image</button>
+<p id="bootNote" role="status" style="font-size:13px">Replaces /boot/boot.jpg immediately. Choose Cache or Smart and save to show it at startup.</p>
 </div>
+<script defer src="/settings/boot.js"></script>
 
 <div class='section-title'>System Features</div>
 <div class='checkbox-group'>

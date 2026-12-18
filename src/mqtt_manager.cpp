@@ -102,6 +102,8 @@ void MqttManager::onMqttConnect(bool sessionPresent) {
     subscribe("command/inactivity_sleep", 0);
     subscribe("command/bypass_optimization", 0);
     subscribe("command/boot_from_cache", 0);
+    subscribe("command/boot_mode", 0);
+    subscribe("command/boot_photo", 0);
     subscribe("command/api_server_enabled", 0);
     subscribe("command/theme", 0);
     subscribe("command/next_image", 0);
@@ -207,6 +209,10 @@ void MqttManager::publishHADiscovery() {
     _mqttClient.publish(("homeassistant/text/" + deviceId + "/album/config").c_str(), 0, true, albumPayload.c_str());
     String holdPayload = "{\"name\":\"Menu hold\",\"state_topic\":\"" + _baseTopic + "settings/menu_hold\",\"command_topic\":\"" + _baseTopic + "command/menu_hold\",\"options\":[\"1.5s\",\"3s\",\"5s\",\"10s\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_menu_hold\"," + deviceJson + "}";
     _mqttClient.publish(("homeassistant/select/" + deviceId + "/menu_hold/config").c_str(), 0, true, holdPayload.c_str());
+    String modePayload = "{\"name\":\"Boot mode\",\"state_topic\":\"" + _baseTopic + "settings/boot_mode\",\"command_topic\":\"" + _baseTopic + "command/boot_mode\",\"options\":[\"Normal\",\"Cache\",\"Smart\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_boot_mode\"," + deviceJson + "}";
+    _mqttClient.publish(("homeassistant/select/" + deviceId + "/boot_mode/config").c_str(), 0, true, modePayload.c_str());
+    String photoPayload = "{\"name\":\"Boot image\",\"state_topic\":\"" + _baseTopic + "settings/boot_photo\",\"command_topic\":\"" + _baseTopic + "command/boot_photo\",\"options\":[\"Status\",\"Current\",\"Folder\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_boot_photo\"," + deviceJson + "}";
+    _mqttClient.publish(("homeassistant/select/" + deviceId + "/boot_photo/config").c_str(), 0, true, photoPayload.c_str());
     vTaskDelay(pdMS_TO_TICKS(50));
     // Slideshow Interval (Select)
     String updPayload = "{\"name\":\"Slideshow Interval\",\"state_topic\":\"" + _baseTopic + "settings/slideshow_interval\",\"command_topic\":\"" + _baseTopic + "command/slideshow_interval\",\"options\":[\"2s\",\"5s\",\"10s\",\"15s\",\"30s\",\"60s\"],\"entity_category\":\"config\",\"unique_id\":\"" + deviceId + "_interval\"," + deviceJson + "}";

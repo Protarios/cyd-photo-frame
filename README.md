@@ -69,6 +69,23 @@ Upload JPEGs to the selected album or move existing photos between folders. Movi
 
 Use `GET /api/albums` for folder IDs and filenames. The empty ID represents the SD root for storage and all photos for playback. POST `{"album":"2026-07-12 Summer trip"}` or `{"album":""}` to `/api/config`. MQTT uses the folder ID or `All photos` on `command/album` and `settings/album`. Changing playback restarts the frame. Use the web portal only on trusted networks.
 
+## Startup and boot image
+
+Choose **Device Settings → Startup** in the browser or **Boot mode** in the device settings.
+
+- **Normal** checks the library and prepares missing images before playback.
+- **Cache** reads the existing RAW files in `/cache` instead of looking for JPEGs at the card root. Albums still use their JPEG lists and existing caches.
+- **Smart** starts from `/cache/smart.idx` when available. It falls back to a directory scan on the first run, then checks the card in small batches during playback. Size and modification time identify changed JPEGs. Smart creates per-image signatures on the first pass. Converting a large photo can briefly delay input. Touch interrupts conversion. **Bypass Image Optimization** disables background conversion.
+
+In Cache and Smart mode the boot image replaces the loading message for at least 1.2 seconds after SD initialization. **Status** restores the standard screen. **Use current photo** stores the slideshow path when selected. **Boot folder** uses a separate picture outside the slideshow. Missing images fall back to the loading screen.
+
+To upload a dedicated JPEG, select a file under **Device Settings → Startup → Upload boot image**, check the preview and click **Upload boot image**. The browser prepares a baseline JPEG up to 960 pixels on the long side. A successful upload immediately replaces `/boot/boot.jpg` and creates the display cache. Select **Cache** or **Smart** and click **Save Settings & Reboot** to activate the selection. The dashboard has no separate upload link for boot images.
+
+Alternatively, place `/boot/boot.jpg` directly on the card. The frame generates `/boot/boot_320x240.raw` (or the matching display dimensions) and a checksum file. A changed JPEG or orientation causes a fresh conversion. A matching RGB565 big-endian RAW alone also works. Clearing the slideshow cache leaves the boot folder intact.
+
+The REST API accepts `boot_mode` (Normal, Cache, Smart) and `boot_photo` (Status, Folder, Current or a slideshow path). Setting the mode restarts the frame. The old `boot_cache` boolean still selects Cache or Normal when no mode is supplied. MQTT supports `command/boot_mode` and `command/boot_photo` with corresponding state topics under `settings/`.
+
+
 ## :floppy_disk: SD Card Configuration
 
 > [!WARNING]
@@ -205,6 +222,8 @@ Example response:
   "wifi_password": "Your_Password",
   "bypass_opt": false,
   "boot_cache": false,
+  "boot_mode": "Normal",
+  "boot_photo": "Status",
   "mqtt_server": "",
   "mqtt_port": 1883,
   "mqtt_user": "",

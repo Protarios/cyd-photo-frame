@@ -9,6 +9,9 @@
 #define DEFAULT_BYPASS_OPTIMIZATION false
 #define DEFAULT_BOOT_FROM_CACHE false
 #define DEFAULT_ALBUM ""
+
+#define DEFAULT_SMART_BOOT false
+#define DEFAULT_BOOT_PHOTO ""
 #define DEFAULT_API_SERVER_ENABLED true
 
 // Display & Backlight Settings

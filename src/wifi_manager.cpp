@@ -8,6 +8,7 @@
 #include <ImprovWiFiLibrary.h>
 #include <Preferences.h>
 #include <SD.h>
+#include "boot_upload.h"
 #include <ArduinoJson.h>
 #include "config/config.h"
 #include "version.h"
@@ -628,6 +629,7 @@ void WifiManager::startScreenshotServer() {
     server->on("/api/screen", HTTP_POST, [this]() { handleScreen(); });
 
     server->on("/", HTTP_GET, [this]() { handleDashboard(); });
+    BootUpload::routes(server);
     server->on("/settings", HTTP_GET, [this]() { handleSettings(); });
     server->on("/settings/save", HTTP_POST, [this]() { handleSettingsSave(); });
     server->on("/api/config", HTTP_GET, [this]() { handleApiConfigGet(); });
@@ -926,7 +928,11 @@ void WifiManager::handleSettings() {
     html.replace("%RANDOM_MODE%", randomMode ? "checked" : "");
     html.replace("%SHOW_FILENAME%", showFilename ? "checked" : "");
     html.replace("%BYPASS_OPT%", bypassOptimization ? "checked" : "");
-    html.replace("%BOOT_CACHE%", bootFromCache ? "checked" : "");
+    for (int i = 0; i < 3; ++i)
+        html.replace(String("%MODE_") + i + "%", Startup::mode() == i ? "selected" : "");
+    html.replace("%PHOTO_STATUS%", Startup::photo.empty() ? "selected" : "");
+    html.replace("%PHOTO_FOLDER%", Startup::photo == "Folder" ? "selected" : "");
+    html.replace("%PHOTO_KEEP%", Startup::validPhoto(Startup::photo) ? "selected" : "");
     
     html.replace("%LED_ENABLED%", isLedEnabled ? "checked" : "");
     html.replace("%LED_BRIGHTNESS%", String((ledBrightness * 100) / 255));
@@ -1001,7 +1007,15 @@ void WifiManager::handleSettingsSave() {
     randomMode = server->hasArg("random_mode");
     showFilename = server->hasArg("show_filename");
     bypassOptimization = server->hasArg("bypass_opt");
-    bootFromCache = server->hasArg("boot_cache");
+    int mode = Startup::parse(server->arg("boot_mode").c_str());
+    String photo = server->arg("boot_photo");
+    if (mode < 0 || (photo != "Keep" && !Startup::choose(photo.c_str()))) {
+        server->send(400, "text/plain", "Invalid boot mode or photo unavailable");
+        return;
+    }
+    bootFromCache = mode == Startup::Cache;
+    prefs.putBool("smart_boot", mode == Startup::Smart);
+    prefs.putString("boot_photo", Startup::photo.c_str());
     
     isLedEnabled = server->hasArg("led_enabled");
     if (server->hasArg("led_brightness")) ledBrightness = (server->arg("led_brightness").toInt() * 255) / 100;
@@ -1093,6 +1107,8 @@ void WifiManager::handleApiConfigGet() {
     doc["wifi_password"] = wifiPassword;
     doc["bypass_opt"] = bypassOptimization;
     doc["boot_cache"] = bootFromCache;
+    doc["boot_mode"] = Startup::names[Startup::mode()];
+    doc["boot_photo"] = Startup::photo.empty() ? "Status" : Startup::photo.c_str();
     
     doc["mqtt_server"] = prefs.getString("mqtt_server", "");
     doc["mqtt_port"] = prefs.getInt("mqtt_port", 1883);
@@ -1198,7 +1214,18 @@ void WifiManager::handleApiConfigPost() {
     if (!doc["random_mode"].isNull()) randomMode = doc["random_mode"];
     if (!doc["show_filename"].isNull()) showFilename = doc["show_filename"];
     if (!doc["bypass_opt"].isNull()) bypassOptimization = doc["bypass_opt"];
-    if (!doc["boot_cache"].isNull()) bootFromCache = doc["boot_cache"];
+    int nextMode = Startup::mode();
+    if (!doc["boot_mode"].isNull()) nextMode = Startup::parse(doc["boot_mode"].as<const char*>());
+    else if (!doc["boot_cache"].isNull()) nextMode = doc["boot_cache"].as<bool>() ? Startup::Cache : Startup::Normal;
+    if (nextMode < 0 || (!doc["boot_photo"].isNull() && (!doc["boot_photo"].is<const char*>() ||
+            !Startup::choose(doc["boot_photo"].as<const char*>())))) {
+        server->send(400, "text/plain", "Invalid startup configuration");
+        return;
+    }
+    bool bootRestart = nextMode != Startup::mode();
+    bootFromCache = nextMode == Startup::Cache;
+    prefs.putBool("smart_boot", nextMode == Startup::Smart);
+    prefs.putString("boot_photo", Startup::photo.c_str());
     
     if (!doc["led_enabled"].isNull()) isLedEnabled = doc["led_enabled"];
     if (!doc["led_brightness"].isNull()) {
@@ -1238,7 +1265,7 @@ void WifiManager::handleApiConfigPost() {
     prefs.end();
     
     server->send(200, "application/json", "{\"status\":\"ok\"}");
-    if (changeAlbum) { delay(400); ESP.restart(); }
+    if (changeAlbum || bootRestart) { delay(400); ESP.restart(); }
 }
 
 #else

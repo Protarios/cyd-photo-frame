@@ -2,6 +2,7 @@
 #define FILE_CACHE_H
 
 #include <vector>
+#include <bitset>
 #include <string>
 
 class FileCache {
@@ -10,6 +11,8 @@ public:
 
     bool addFile(const std::string& path);
     void clear();
+    size_t findPath(const std::string& path) const;
+    void retain(const std::bitset<1024>& seen);
 
     std::string getCurrent() const;
     std::string getNext();
