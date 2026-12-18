@@ -2,6 +2,7 @@
 #define WIFI_MANAGER_H
 
 #include <string>
+#include "network_scan.h"
 
 enum WifiState {
     WIFI_STATE_DISCONNECTED,
@@ -50,6 +51,8 @@ private:
     std::string _cachedNetworksHTML;
 
 #ifndef NATIVE_TEST
+    NetworkScan _scan;
+    void updateScan();
     void* _dnsServer = nullptr;
     void* _webServer = nullptr;
     void* _improv = nullptr;

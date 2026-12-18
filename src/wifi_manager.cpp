@@ -200,6 +200,7 @@ void WifiManager::update() {
                 Serial.println(WiFi.localIP());
                 startScreenshotServer();
             } else {
+                updateScan();
                 if (_dnsServer) ((DNSServer*)_dnsServer)->processNextRequest();
                 if (_webServer) ((WebServer*)_webServer)->handleClient();
             }
@@ -271,8 +272,8 @@ void WifiManager::startAPMode() {
     }
     delay(200);
 
-    _cachedNetworksHTML = "<div class='net-item' style='color: #a6adc8;'>Scanning in progress... Please refresh.</div>";
-    WiFi.scanNetworks(true, false, false, 150);
+    _cachedNetworksHTML.clear();
+    _scan.begin(millis());
 
     DNSServer* dns = new DNSServer();
     dns->setErrorReplyCode(DNSReplyCode::NoError);
@@ -283,21 +284,16 @@ void WifiManager::startAPMode() {
     server->on("/", [this]() { handleRoot(); });
     server->on("/save", [this]() { handleSave(); });
     server->on("/scan", [this]() {
-        WiFi.scanNetworks(true, false, false, 150);
-        WebServer* s = (WebServer*)_webServer;
-        String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>";
-        html += "<meta http-equiv='refresh' content='3;url=/'>";
-        html += "<meta name='viewport' content='width=device-width, initial-scale=1'>";
-        html += "<title>Scanning...</title>";
-        html += "<style>";
-        html += "body { font-family: 'Inter', system-ui, sans-serif; background: #1e1e2e; color: #cdd6f4; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }";
-        html += ".card { background: #181825; border-radius: 12px; padding: 30px; width: 100%; max-width: 400px; box-shadow: 0 8px 30px rgba(0,0,0,0.3); border: 1px solid #313244; text-align: center; }";
-        html += "h2 { color: #f5c2e7; margin-top: 0; }";
-        html += "p { color: #a6adc8; }";
-        html += "</style></head><body>";
-        html += "<div class='card'><h2>Scanning for Wi-Fi...</h2><p>Please wait while we refresh the network list.</p></div>";
-        html += "</body></html>";
-        s->send(200, "text/html", html);
+        _scan.begin(millis());
+        auto s = (WebServer*)_webServer;
+        s->sendHeader("Location", "/");
+        s->send(303);
+    });
+    server->on("/networks", HTTP_GET, [this]() {
+        auto s = (WebServer*)_webServer;
+        s->sendHeader("Cache-Control", "no-store");
+        if (_scan.busy()) s->send(202, "text/plain", "Scanning");
+        else s->send(200, "text/html", _cachedNetworksHTML.c_str());
     });
     server->onNotFound([this]() { handleNotFound(); });
     server->begin();
@@ -306,27 +302,30 @@ void WifiManager::startAPMode() {
     Serial.println("[WiFi] AP Mode Web Server and DNS Server started.");
 }
 
+void WifiManager::updateScan() {
+    int count = 0;
+    if (!_scan.poll(WiFi, millis(), count)) return;
+    Serial.printf("[WiFi] Portal scan %u: %d networks\n", _scan.attempt(), count);
+    if (count > 0) {
+        _cachedNetworksHTML.clear();
+        for (int i = 0; i < count; ++i) {
+            String name = WiFi.SSID(i);
+            name.replace("&", "&amp;");
+            name.replace("<", "&lt;");
+            name.replace(">", "&gt;");
+            _cachedNetworksHTML += "<div class='net-item' onclick='selectSSID(this.firstElementChild.textContent)'><span>";
+            _cachedNetworksHTML += name.c_str();
+            _cachedNetworksHTML += "</span><span style='color: #a6adc8; font-size: 12px;'>" + std::to_string(WiFi.RSSI(i)) + " dBm</span></div>";
+        }
+    } else if (_cachedNetworksHTML.empty()) {
+        _cachedNetworksHTML = count < 0 ? "Scan failed. Try Refresh List." : "No networks found";
+    }
+    WiFi.scanDelete();
+}
+
 void WifiManager::handleRoot() {
     WebServer* server = (WebServer*)_webServer;
-    int16_t scanStatus = WiFi.scanComplete();
-    if (scanStatus >= 0) {
-        _cachedNetworksHTML = "";
-        for (int i = 0; i < scanStatus; ++i) {
-            String ssidName = WiFi.SSID(i);
-            int32_t rssi = WiFi.RSSI(i);
-            std::string ssidStr = ssidName.c_str();
-            _cachedNetworksHTML += "<div class='net-item' onclick='selectSSID(\"" + ssidStr + "\")'>";
-            _cachedNetworksHTML += "<span>" + ssidStr + "</span>";
-            _cachedNetworksHTML += "<span style='color: #a6adc8; font-size: 12px;'>" + std::to_string(rssi) + " dBm</span>";
-            _cachedNetworksHTML += "</div>";
-        }
-        WiFi.scanDelete();
-    } else if (scanStatus == WIFI_SCAN_FAILED) {
-        if (_cachedNetworksHTML.length() == 0 || _cachedNetworksHTML.find("Scanning in progress") != std::string::npos) {
-            _cachedNetworksHTML = "<div class='net-item' style='color: #a6adc8;'>No networks found</div>";
-        }
-    }
-
+    server->sendHeader("Cache-Control", "no-store");
     String html = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
     html += "<title>CYD Photo Frame WiFi Setup</title>";
     html += "<style>";
@@ -358,7 +357,22 @@ void WifiManager::handleRoot() {
     html += "<div style='height: 8px;'></div>";
     
     html += "<div class='net-list'>";
-    html += _cachedNetworksHTML.c_str();
+    if (_scan.busy()) {
+        html += R"html(Scanning 2.4 GHz...
+<script>
+async function pollNetworks() {
+    try {
+        const response = await fetch('/networks', {cache:'no-store'});
+        if (response.status === 200) {
+            document.querySelector('.net-list').innerHTML = await response.text();
+            return;
+        }
+    } catch (e) {}
+    setTimeout(pollNetworks, 1000);
+}
+setTimeout(pollNetworks, 1000);
+</script>)html";
+    } else html += _cachedNetworksHTML.c_str();
     html += "</div>";
     
     html += "<label for='ssid'>SSID</label>";
@@ -366,6 +380,7 @@ void WifiManager::handleRoot() {
     
     html += "<label for='pass'>Password</label>";
     html += "<input type='password' id='pass' name='pass' placeholder='Password'>";
+    html += R"html(<label><input type="checkbox" autocomplete="off" onchange="document.getElementById('pass').type=this.checked?'text':'password'"> Show password</label>)html";
     
     html += "<button type='submit'>Save & Connect</button>";
     html += "</form>";

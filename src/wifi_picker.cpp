@@ -1,5 +1,6 @@
 #ifndef NATIVE_TEST
 #include "wifi_picker.h"
+#include "network_scan.h"
 #include "lvgl_manager.h"
 #include "settings_pin.h"
 #include <Arduino.h>
@@ -80,13 +81,19 @@ static void scan() {
     clearPage();
     auto title = heading("Scanning 2.4 GHz...");
     control("Cancel", -56, Action::Restart);
-    WiFi.scanDelete();
-    int n = WiFi.scanNetworks(true, false, false, 300);
-    while (n == WIFI_SCAN_RUNNING && action == Action::Wait) {
+    NetworkScan search;
+    search.begin(millis());
+    unsigned lastAttempt = 0;
+    int n = 0;
+    while (action == Action::Wait && !search.poll(WiFi, millis(), n)) {
+        if (search.attempt() != lastAttempt) {
+            lastAttempt = search.attempt();
+            lv_label_set_text_fmt(title, "Scanning 2.4 GHz (%u/3)", lastAttempt);
+        }
         tick();
-        n = WiFi.scanComplete();
     }
     if (action != Action::Wait) return;
+    Serial.printf("[WiFi] Picker scan %u: %d networks\n", search.attempt(), n);
     auto list = lv_list_create(screen);
     lv_obj_set_size(list, LV_PCT(98), LVGLManager::getHeight() - 76);
     lv_obj_align(list, LV_ALIGN_TOP_MID, 0, 27);
@@ -138,8 +145,20 @@ static void selectNetwork() {
     lv_textarea_set_max_length(input, 64);
     lv_textarea_set_placeholder_text(input, "WiFi password");
     lv_obj_set_style_pad_all(input, 5, 0);
-    lv_obj_set_size(input, LV_PCT(96), 33);
-    lv_obj_align(input, LV_ALIGN_TOP_MID, 0, 26);
+    lv_obj_set_size(input, LVGLManager::getWidth() - 78, 33);
+    lv_obj_align(input, LV_ALIGN_TOP_LEFT, 5, 26);
+    auto toggle = lv_btn_create(screen);
+    lv_obj_set_size(toggle, 63, 33);
+    lv_obj_align(toggle, LV_ALIGN_TOP_RIGHT, -5, 26);
+    auto caption = lv_label_create(toggle);
+    lv_label_set_text(caption, "Show");
+    lv_obj_center(caption);
+    lv_obj_add_event_cb(toggle, [](lv_event_t *event) {
+        bool reveal = lv_textarea_get_password_mode(input);
+        lv_textarea_set_password_mode(input, !reveal);
+        auto label = static_cast<lv_obj_t *>(lv_event_get_user_data(event));
+        lv_label_set_text(label, reveal ? "Hide" : "Show");
+    }, LV_EVENT_CLICKED, caption);
     auto kb = lv_keyboard_create(screen);
     lv_obj_set_size(kb, LV_PCT(100), LVGLManager::getHeight() - 106);
     lv_obj_align(kb, LV_ALIGN_TOP_MID, 0, 61);
