@@ -1,4 +1,5 @@
 #include "touch_handler.h"
+#include "touch_manager.h"
 
 TouchHandler::TouchHandler(int displayWidth, int displayHeight, unsigned long debounceMs)
     : m_displayWidth(displayWidth), m_displayHeight(displayHeight), m_debounceMs(debounceMs), m_lastTapTimeMs(0) {}
@@ -39,8 +40,8 @@ TouchZone TouchHandler::processTouch(bool isTouched, int rawX, int rawY, unsigne
     int pixelX = 0;
     int pixelY = 0;
     
-    bool isCapacitive = (rawX <= m_displayWidth * 2 && rawY <= m_displayHeight * 2);
-    mapCoordinates(rawX, rawY, pixelX, pixelY, isCapacitive);
+    // Low XPT2046 readings overlap the capacitive pixel range near the top left.
+    mapCoordinates(rawX, rawY, pixelX, pixelY, TouchManager::isCapacitive());
     
     // Determine row (vertical splitting: top 1/4, bottom 1/4, middle 1/2)
     // We add a 15px margin to expand the middle zone and avoid boundary jitter
