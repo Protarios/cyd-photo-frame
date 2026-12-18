@@ -1,3 +1,4 @@
+#include "sd_update.h"
 #include "startup.h"
 #include "optimization_progress.h"
 #include "settings_pin.h"
@@ -1234,29 +1235,6 @@ void setup() {
   sdSetup = takeSdSetupRequest();
   joinWifi = WifiPicker::requested();
 #endif
-  // Initialize and begin WiFi Manager if enabled (so Improv starts immediately)
-  if (!sdSetup && !joinWifi && isWifiEnabled) {
-    wifiManager = new WifiManager(wifiSSID, wifiPassword);
-    WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-
-    Preferences prefs;
-    prefs.begin("settings", true);
-    String mqttServer = prefs.getString("mqtt_server", "");
-    int mqttPort = prefs.getInt("mqtt_port", 1883);
-    String mqttUser = prefs.getString("mqtt_user", "");
-    String mqttPassword = prefs.getString("mqtt_pass", "");
-    String mqttBaseTopic = prefs.getString("mqtt_topic", DEFAULT_MQTT_BASE_TOPIC);
-    prefs.end();
-
-    if (mqttServer.length() > 0) {
-      mqttManager = new MqttManager(mqttServer, mqttPort, mqttUser, mqttPassword, mqttBaseTopic);
-      mqttManager->onMessage(handleMqttMessage);
-      mqttManager->begin();
-    }
-    wifiManager->begin();
-  }
-
   auto waitWithWifi = [](unsigned long ms) {
     unsigned long start = millis();
     while (millis() - start < ms) {
@@ -1322,6 +1300,13 @@ void setup() {
   // Initialize TFT
   tft.begin();
   tft.setRotation(currentOrientation);
+  if (sdSuccess) {
+    SDUpdate::check();
+    if (SD.exists("/offline.txt")) {
+      isWifiEnabled = false;
+      bootFromCache = false;
+    }
+  }
 
   // Initialize Touch Screen
   TouchManager::begin();
@@ -1349,8 +1334,29 @@ void setup() {
   }
   Serial.println("SD Card mounted successfully.");
 
+  if (!sdSetup && !joinWifi && isWifiEnabled) {
+    wifiManager = new WifiManager(wifiSSID, wifiPassword);
+    WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent(onWiFiDisconnect, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+
+    Preferences prefs;
+    prefs.begin("settings", true);
+    String mqttServer = prefs.getString("mqtt_server", "");
+    int mqttPort = prefs.getInt("mqtt_port", 1883);
+    String mqttUser = prefs.getString("mqtt_user", "");
+    String mqttPassword = prefs.getString("mqtt_pass", "");
+    String mqttBaseTopic = prefs.getString("mqtt_topic", DEFAULT_MQTT_BASE_TOPIC);
+    prefs.end();
+
+    if (mqttServer.length() > 0) {
+      mqttManager = new MqttManager(mqttServer, mqttPort, mqttUser, mqttPassword, mqttBaseTopic);
+      mqttManager->onMessage(handleMqttMessage);
+      mqttManager->begin();
+    }
+    wifiManager->begin();
+  }
+
   if (isWifiEnabled) {
-    // WiFi Manager already initialized at the start of setup()
 
     // If attempting STA connection with credentials, wait briefly to check status
     if (wifiManager->getState() == WIFI_STATE_CONNECTING) {
