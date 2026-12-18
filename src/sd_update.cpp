@@ -31,17 +31,13 @@ static bool install(File &file) {
     if (!compatible(header, target, size, slot->size)) return false;
 
     // ESP32 app images carry their own SHA-256 trailer. Compare it before
-    // erasing anything, even when the card cannot be renamed after reboot.
+    // erasing anything, even when the card cannot be written after reboot.
     uint8_t expected[32], current[32], app[24];
     if (file.read(app, sizeof(app)) != sizeof(app) || app[0] != 0xe9 ||
         app[12] || app[13] || app[23] != 1 || !file.seek(size) ||
         file.read(expected, 32) != 32 || !file.seek(sizeof(header)) ||
         esp_partition_get_sha256(running, current) != ESP_OK) return false;
-    if (!memcmp(expected, current, 32)) {
-        file.close();
-        if (!SD.exists("/installed.cyd")) SD.rename(path, "/installed.cyd");
-        return true;
-    }
+    bool alreadyRunning = !memcmp(expected, current, 32);
 
     // Reject a damaged copy before erasing the inactive app slot.
     status("Checking SD update");
@@ -59,6 +55,15 @@ static bool install(File &file) {
     ok = ok && mbedtls_sha256_finish_ret(&sha, current) == 0;
     mbedtls_sha256_free(&sha);
     if (!ok || memcmp(current, expected, 32) || !file.seek(sizeof(header))) return false;
+    if (alreadyRunning) {
+        // Only consume a fully verified package matching the running partition.
+        file.close();
+        if (!SD.remove(path)) {
+            status("Cannot remove update.cyd");
+            delay(1800);
+        }
+        return true;
+    }
     status("Updating - keep power on");
     esp_ota_handle_t handle;
     if (esp_ota_begin(slot, size, &handle) != ESP_OK) return false;
