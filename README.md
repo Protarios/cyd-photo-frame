@@ -50,8 +50,8 @@ The screen is divided into a 3x3 touch grid to control slideshow behavior and pa
 | **Middle-Center (Tap)** | **Pause / Resume** slideshow |
 | **Middle-Center (Long Press, default 1.5s)** | **Open Settings Menu** |
 | **Top-Left (Tap)** | Increase brightness and switch to manual |
-| **Top-Left (Hold 1.5s)** | Enable automatic brightness |
-| **Bottom-Left (Hold 1.5s)** | Disable automatic brightness |
+| **Top-Left (Hold 1.5s)** | Set manual brightness to 100% |
+| **Bottom-Left (Hold 1.5s)** | Toggle automatic brightness |
 | **Middle-Right (Hold 1.5s)** | Reserved for future downloads |
 | **Bottom-Left (Tap)** | Decrease brightness and switch to manual |
 | **Top-Center** | Toggle filename banner display |
